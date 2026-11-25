@@ -13,6 +13,8 @@ import type {
   OverheadBark,
   RackFilter,
   RoastCardPayload,
+  SelfieBoardSummary,
+  SelfieCharacterId,
   ShopDrawerKind,
   ShopProduct,
   ShopViewMode,
@@ -97,6 +99,8 @@ export interface ShopStore {
   hasSignedAtlas: boolean;
   atlasPromptDismissed: boolean;
   activeRoastCard: RoastCardPayload | null;
+  selfieWinnerSummary: SelfieBoardSummary | null;
+  selfieInitialCharacter: SelfieCharacterId | null;
 
   setHasHydrated: (hydrated: boolean) => void;
   setAccountModalOpen: (open: boolean) => void;
@@ -111,6 +115,8 @@ export interface ShopStore {
   setUserOrders: (orders: CustomerOrderSummary[]) => void;
   updateGarageBikes: (bikes: GarageBike[]) => void;
   setActiveRoastCard: (card: RoastCardPayload | null) => void;
+  setSelfieWinnerSummary: (summary: SelfieBoardSummary | null) => void;
+  openSelfieStation: (character?: SelfieCharacterId | null) => void;
   setHighlightedDrop: (handle: string | null, fallbackLabel?: string | null) => void;
   setReferralSource: (ref: string | null) => void;
   setAtlasSummary: (dots: AtlasPinDot[], totalPins: number, hasSigned: boolean) => void;
@@ -185,6 +191,8 @@ export const useShopStore = create<ShopStore>()(
       hasSignedAtlas: false,
       atlasPromptDismissed: false,
       activeRoastCard: null,
+      selfieWinnerSummary: null,
+      selfieInitialCharacter: null,
 
       setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
 
@@ -211,6 +219,18 @@ export const useShopStore = create<ShopStore>()(
         })),
 
       setActiveRoastCard: (card) => set({ activeRoastCard: card, idleSeconds: 0 }),
+
+      setSelfieWinnerSummary: (summary) => set({ selfieWinnerSummary: summary }),
+
+      openSelfieStation: (character = null) =>
+        set({
+          openDrawer: 'SELFIE_CONTEST',
+          selfieInitialCharacter: character ?? null,
+          cameraFocus: 'SELFIES',
+          cameraYawOffset: 0,
+          cameraZoomDelta: 0,
+          idleSeconds: 0,
+        }),
 
       setHighlightedDrop: (handle, fallbackLabel = null) =>
         set({
@@ -291,6 +311,8 @@ export const useShopStore = create<ShopStore>()(
             activeRackFilter: rackFilter ?? state.activeRackFilter,
             highlightedDropHandle: drawer === null ? null : state.highlightedDropHandle,
             highlightedDropQuery: drawer === null ? null : state.highlightedDropQuery,
+            selfieInitialCharacter:
+              drawer === 'SELFIE_CONTEST' ? state.selfieInitialCharacter : null,
             cameraFocus:
               drawer === 'APPAREL'
                 ? 'APPAREL'
@@ -300,9 +322,11 @@ export const useShopStore = create<ShopStore>()(
                     ? 'SERVICE'
                     : drawer === 'ATLAS'
                       ? 'ATLAS'
-                      : resetToOverview
-                        ? 'OVERVIEW'
-                        : state.cameraFocus,
+                      : drawer === 'SELFIE_CONTEST'
+                        ? 'SELFIES'
+                        : resetToOverview
+                          ? 'OVERVIEW'
+                          : state.cameraFocus,
             cameraYawOffset: resetToOverview ? 0 : state.cameraYawOffset,
             cameraZoomDelta: resetToOverview ? 0 : state.cameraZoomDelta,
             idleSeconds: 0,

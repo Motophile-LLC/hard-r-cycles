@@ -56,7 +56,19 @@ export default function TermsPage() {
 
       <section className="space-y-1.5">
         <h2 className="text-base font-black uppercase text-black">
-          4. Intellectual Property &amp; Gameplay Rules
+          4. Selfie Contest Submissions &amp; Community Voting
+        </h2>
+        <p>
+          Selfie Contest submissions must be lawful, safe for general brand moderation,
+          and free of hate speech or unauthorized third-party content. Voting is strictly
+          limited to one vote per SSO rider per approved entry, and administrators may
+          reject or remove entries that violate community guidelines.
+        </p>
+      </section>
+
+      <section className="space-y-1.5">
+        <h2 className="text-base font-black uppercase text-black">
+          5. Intellectual Property &amp; Gameplay Rules
         </h2>
         <p>
           All Hard R Cycles characters, original artwork, shop audio, and codebase remain
@@ -67,7 +79,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-1.5">
-        <h2 className="text-base font-black uppercase text-black">5. Contact</h2>
+        <h2 className="text-base font-black uppercase text-black">6. Contact</h2>
         <p>
           For order questions, copyright inquiries, or support, reach out through the
           contact channel listed on your Stripe receipt or MotophileUSA storefront.

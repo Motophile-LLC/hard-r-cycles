@@ -18,6 +18,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { SsoSignInButtons } from '@/components/auth/SsoSignInButtons';
 import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
+import { AdminSelfiesTab } from '@/features/selfie-contest/AdminSelfiesTab';
 import { getSupabaseBrowserAuthClient } from '@/lib/supabaseClient';
 import type {
   CheckoutMode,
@@ -99,7 +100,8 @@ interface AdminLeaderboardRow {
 export function AdminDashboardClient() {
   const [status, setStatus] = useState<AdminStatusPayload | null>(null);
   const [accessToken, setAccessToken] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'users' | 'products' | 'orders' | 'rewards'>('users');
+  const [activeTab, setActiveTab] = useState<'users' | 'products' | 'orders' | 'rewards' | 'selfies'>('users');
+  const [selfiePendingCount, setSelfiePendingCount] = useState(0);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -153,11 +155,12 @@ export function AdminDashboardClient() {
     setActionError(null);
     const headers = { Authorization: `Bearer ${token}` };
     try {
-      const [usrRes, prodRes, ordRes, rewRes] = await Promise.all([
+      const [usrRes, prodRes, ordRes, rewRes, selfieRes] = await Promise.all([
         fetch('/api/admin/users', { headers }),
         fetch('/api/admin/products', { headers }),
         fetch('/api/admin/orders', { headers }),
         fetch('/api/admin/rewards', { headers }),
+        fetch('/api/admin/selfies', { headers }),
       ]);
 
       if (usrRes.ok) {
@@ -198,6 +201,12 @@ export function AdminDashboardClient() {
         };
         setRewardClaims(rJson.claims ?? []);
         setLeaderboard(rJson.leaderboard ?? []);
+      }
+      if (selfieRes.ok) {
+        const sJson = (await selfieRes.json()) as {
+          counts?: { pending?: number };
+        };
+        setSelfiePendingCount(sJson.counts?.pending ?? 0);
       }
     } catch {
       setActionError('Unable to load protected admin records.');
@@ -572,6 +581,7 @@ export function AdminDashboardClient() {
               { id: 'products' as const, label: `Products & Upload (${adminProducts.length})` },
               { id: 'orders' as const, label: `Orders & DIY Queue (${orders.length})` },
               { id: 'rewards' as const, label: `Rewards & Scores (${rewardClaims.length})` },
+              { id: 'selfies' as const, label: `Selfies & Contest (${selfiePendingCount} pending)` },
             ].map((t) => (
               <button
                 key={t.id}
@@ -1262,6 +1272,22 @@ export function AdminDashboardClient() {
                 </ul>
               </div>
             </div>
+          ) : null}
+
+          {/* TAB 5: SELFIE CONTEST MODERATION & CYCLES */}
+          {activeTab === 'selfies' ? (
+            <AdminSelfiesTab
+              accessToken={accessToken}
+              onNotice={(msg) => {
+                setActionError(null);
+                setActionNotice(msg);
+              }}
+              onError={(err) => {
+                setActionNotice(null);
+                setActionError(err);
+              }}
+              onPendingCountChange={setSelfiePendingCount}
+            />
           ) : null}
         </div>
       )}

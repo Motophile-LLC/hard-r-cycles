@@ -15,6 +15,12 @@ const ALLOWED_EVENTS = new Set<ShopAnalyticsEventName>([
   'diagnostic_frm_handoff',
   'roast_card_open',
   'roast_card_share',
+  'selfie_station_open',
+  'selfie_gate_blocked',
+  'selfie_v_circle_opt_in',
+  'selfie_download_share',
+  'selfie_contest_submit',
+  'selfie_contest_vote',
 ]);
 
 type CleanMetadataValue = string | number | boolean | null;

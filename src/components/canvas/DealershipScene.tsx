@@ -1,12 +1,14 @@
 'use client';
 
 import { Billboard, Edges } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { getStaffGreeting, resolveStaffReply } from '@/data/staffDialogue';
 import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
 import { ShopWallAtlas3D } from '@/features/atlas/ShopWallAtlas3D';
+import { registerShopCanvasCapturer } from '@/features/selfie-contest/canvasCaptureBridge';
+import { SelfieWinnerBoard3D } from '@/features/selfie-contest/SelfieWinnerBoard3D';
 import { useShopStore } from '@/store/useShopStore';
 import type {
   AmbientCustomerEvent,
@@ -51,7 +53,24 @@ const CAMERA_PRESETS: Record<
   SERVICE: { pos: [0.65, 3.05, 1.45], look: [-0.5, 1.38, -3.5] },
   BAYS: { pos: [9.2, 5.8, 6.8], look: [4.6, 1.1, 0.35] },
   ATLAS: { pos: [-3.3, 2.75, 4.15], look: [-8.08, 2.42, 3.85] },
+  SELFIES: { pos: [-3.4, 2.8, -3.65], look: [-8.08, 2.52, -3.95] },
 };
+
+function ShopSnapshotBridge() {
+  const { gl, scene, camera } = useThree();
+
+  useEffect(() => {
+    registerShopCanvasCapturer(() => {
+      gl.render(scene, camera);
+      return gl.domElement.toDataURL('image/jpeg', 0.9);
+    });
+    return () => {
+      registerShopCanvasCapturer(null);
+    };
+  }, [gl, scene, camera]);
+
+  return null;
+}
 
 function DealershipCameraRig() {
   const currentPos = useRef(new THREE.Vector3(...CAMERA_PRESETS.OVERVIEW.pos));
@@ -757,6 +776,7 @@ export function DealershipScene() {
     <>
       <color attach="background" args={['#1a2026']} />
       <DealershipCameraRig />
+      <ShopSnapshotBridge />
 
       {/* Warm tungsten comic-garage lighting */}
       <ambientLight intensity={0.92} color="#fff7ed" />
@@ -954,6 +974,9 @@ export function DealershipScene() {
 
       {/* Interactive 3D Shop Wall Atlas Guest Book on Left Entry Wall */}
       <ShopWallAtlas3D position={[-8.08, 2.42, 3.85]} rotationY={Math.PI / 2} />
+
+      {/* Interactive 3D Selfie Contest Winner Board on Left-Back Showroom Wall */}
+      <SelfieWinnerBoard3D position={[-8.08, 2.52, -3.95]} rotationY={Math.PI / 2} />
 
       {/* ================= ZONE 2: VOLUMETRIC 3D APPAREL RACKS, HATS & V ================= */}
       <ApparelRack3D

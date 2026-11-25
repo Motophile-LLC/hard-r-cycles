@@ -2,6 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef } from 'react';
+import { parseSelfieCharacterParam } from '@/features/selfie-contest/gates';
 import { trackShopEvent } from '@/lib/analytics';
 import { useShopStore } from '@/store/useShopStore';
 import type { RackFilter, ShopProduct, StaffId } from '@/types/shop';
@@ -210,14 +211,13 @@ export function ShopDeepLinkRouter() {
           store.setOpenDrawer('ATLAS');
           break;
         case 'selfies':
-        case 'selfie':
-          store.setCameraFocus('APPAREL');
-          store.pushOverheadBark(
-            'v',
-            'Selfie Contest Station drops in Wave 4 — check the racks first.',
-            6500,
+        case 'selfie': {
+          const targetChar = parseSelfieCharacterParam(
+            searchParams.get('character'),
           );
+          store.openSelfieStation(targetChar);
           break;
+        }
         case 'skit':
         case 'madlibs':
           store.setCameraFocus('SERVICE');

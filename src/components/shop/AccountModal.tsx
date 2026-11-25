@@ -72,6 +72,7 @@ export function AccountModal() {
   const [shirtSize, setShirtSize] = useState('');
   const [socialHandle, setSocialHandle] = useState('');
   const [atlasVisibility, setAtlasVisibility] = useState<AtlasVisibility>('public');
+  const [vCircleOptIn, setVCircleOptIn] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [address, setAddress] = useState<ShippingAddress>({
     name: '',
@@ -103,6 +104,7 @@ export function AccountModal() {
     setShirtSize(p.shirt_size || '');
     setSocialHandle(p.social_handle || '');
     setAtlasVisibility(p.atlas_visibility ?? 'public');
+    setVCircleOptIn(Boolean(p.v_circle_opt_in));
     setMarketingOptIn(Boolean(p.marketing_opt_in));
     setAddress({
       name: p.default_shipping_address?.name ?? p.full_name ?? '',
@@ -249,6 +251,7 @@ export function AccountModal() {
           shirt_size: shirtSize,
           social_handle: socialHandle,
           atlas_visibility: atlasVisibility,
+          v_circle_opt_in: vCircleOptIn,
           marketing_opt_in: marketingOptIn,
           default_shipping_address: address,
           garage_bikes: bikes,
@@ -591,6 +594,16 @@ export function AccountModal() {
                       </div>
                     </div>
                   </div>
+
+                  <label className="flex min-h-12 cursor-pointer items-center gap-2 text-xs font-bold text-zinc-800">
+                    <input
+                      type="checkbox"
+                      checked={vCircleOptIn}
+                      onChange={(e) => setVCircleOptIn(e.target.checked)}
+                      className="h-5 w-5 accent-emerald-500"
+                    />
+                    V&apos;s Exclusive Circle (Opt into V&apos;s Selfie Contest Booth)
+                  </label>
 
                   <label className="flex min-h-12 cursor-pointer items-center gap-2 text-xs font-bold text-zinc-800">
                     <input

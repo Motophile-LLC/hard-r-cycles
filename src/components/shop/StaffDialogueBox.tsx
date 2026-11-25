@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, ExternalLink, Send, Share2, ShoppingCart, Wrench } from 'lucide-react';
+import { ArrowLeft, Camera, ExternalLink, Send, Share2, ShoppingCart, Wrench } from 'lucide-react';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { resolveStaffReply } from '@/data/staffDialogue';
@@ -111,6 +111,19 @@ export function StaffDialogueBox() {
               <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={() => {
+                    const charId = activeDialogue.staffId;
+                    useShopStore.getState().setActiveDialogue(null);
+                    useShopStore.getState().openSelfieStation(charId);
+                  }}
+                  aria-label={`Take a selfie with ${activeDialogue.speakerName}`}
+                  className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-sky-200 px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-sky-300"
+                >
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Selfie</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleOpenRoastCard}
                   aria-label="Share Roast Card"
                   className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-white px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-zinc-100"
@@ -199,9 +212,14 @@ export function StaffDialogueBox() {
               type="button"
               onClick={() => {
                 const targetDrawer = activeDialogue.actionButton?.drawer;
+                const charId = activeDialogue.staffId;
                 if (!targetDrawer) return;
                 useShopStore.getState().setActiveDialogue(null);
-                useShopStore.getState().setOpenDrawer(targetDrawer);
+                if (targetDrawer === 'SELFIE_CONTEST') {
+                  useShopStore.getState().openSelfieStation(charId);
+                } else {
+                  useShopStore.getState().setOpenDrawer(targetDrawer);
+                }
               }}
               className="flex cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-zinc-900 px-2.5 py-1 text-[11px] font-black text-amber-300 hover:bg-zinc-800"
             >

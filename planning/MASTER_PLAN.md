@@ -1,7 +1,7 @@
 # Hard R Cycles — Master Plan & Phase 2 Community Blueprint
 
-**Status:** v1 + Phase 2 **Waves 0–3 Completed & Live** (`https://hardrcycles.com`) — **Next Up: Wave 4 (Modular In-Site Selfie Contest Station)**  
-**Supabase Project:** `szrkpwtavfzmnzctsixx` (Migrations `001`–`005` applied in production; `006_orders_delivered_status.sql` authored locally as optional run; Next migration: `007_selfie_contests.sql`)  
+**Status:** v1 + Phase 2 **Waves 0–4 Completed & Verified** (`https://hardrcycles.com`) — **Next Up: Wave 5 (Weekly Community Mad-Libs Skit Engine & Official-API Social Pipeline)**  
+**Supabase Project:** `szrkpwtavfzmnzctsixx` (Migrations `001`–`005` & `007` applied in production; `006_orders_delivered_status.sql` authored locally as optional run; Next migration: `008_skit_madlibs.sql`)  
 **Workspaces:**
 - `d:\HardRCyclessite` — Unified 3D Dealership, Storefront & *Flat Rate Panic*
 - `d:\HardRToons` — Automated 2D Cartoon Production Pipeline
@@ -246,12 +246,12 @@ create table if not exists public.analytics_events (
 
 - Extends `public.orders.status` check constraint with `'delivered'` alongside `'paid'`, `'fulfilling'`, `'shipped'`, `'cancelled'`, and `'refunded'`, supporting explicit `/admin → Orders` delivery status marking (the app also automatically treats orders marked `'shipped'` for `>= 5` days as delivered so NPC walk-in greetings work before applying).
 
-### Migration `007_selfie_contests.sql` **(Queued for Wave 4)**
+### Migration `007_selfie_contests.sql` **(Applied in Supabase Production)**
 
-- `public.selfie_contests` — Active daily/weekly contest cycles (`id`, `title`, `cadence`, `starts_at`, `ends_at`, `status`: `active | voting | closed`, `winner_selfie_id`).
-- `public.character_selfies` — User submissions (`id`, `contest_id`, `user_id` FK, `character_name`: `scooter | v | dick`, `social_platform`, `user_social_handle`, `image_url`, `moderation_status`: `pending | approved | rejected`, `vote_count`, `external_post_url`).
-- `public.selfie_votes` — SSO vote ledger (`contest_id`, `selfie_id`, `user_id` FK, unique `(selfie_id, user_id)`).
-- Supabase Storage `selfies` bucket with size/MIME limits and RLS policies.
+- `public.selfie_contests` — Active daily/weekly contest cycles (`id`, `slug`, `title`, `cadence`, `starts_at`, `ends_at`, `status`: `active | voting | closed`, `winner_selfie_id` FK).
+- `public.character_selfies` — User submissions (`id`, `contest_id`, `user_id` FK, `character_name`: `scooter | v | dick`, `pose_id`, `aspect`, `social_platform`, `user_social_handle`, `storage_path`, `image_url`, `moderation_status`: `pending | approved | rejected`, `vote_count`, `external_post_url`, unique active entry per user/character/contest).
+- `public.selfie_votes` — SSO vote ledger (`contest_id`, `selfie_id`, `user_id` FK, unique `(selfie_id, user_id)` + atomic `trg_sync_character_selfie_vote_count` trigger).
+- Supabase Storage `selfies` bucket (`3 MB` limit, `image/png`, `image/jpeg`, `image/webp`) with public read policy and server-mediated upload/purge.
 
 ### Migration `008_skit_madlibs.sql` **(Queued for Wave 5)**
 
@@ -279,8 +279,8 @@ create table if not exists public.analytics_events (
 **Phase 2 Asset Progress:**
 - **DONE (Wave 2):** 3D Shop Wall Atlas board art + pulsing LED pin markers (`src/features/atlas/ShopWallAtlas3D.tsx`)
 - **DONE (Wave 3):** Live Option B VIN Diagnostic Counter terminal UI (`src/components/shop/ServiceCounterModal.tsx`) + `$0` Shareable Roast Card Canvas exporter (`src/features/roast-card/RoastCardModal.tsx`)
+- **DONE (Wave 4):** In-shop 3D Selfie Winner Board (`src/features/selfie-contest/SelfieWinnerBoard3D.tsx`) + `$0` Photo Booth frames (`Scooter`, `V`, `Dick`) & live 3D snapshot bridge
 - **Queued:** VIP Secret Stash rack signage & Motophile Partner Rack header plaque (once native dropship products launch)
-- **Queued (Wave 4):** In-shop Selfie Contest Winner Board frame + Photo Mode borders (`Dick`, `V`, `Scooter`)
 - **Queued (Wave 5):** Shop TV / Weekly Mad-Libs Skit Archive console prop
 - **Queued (Deferred Polish):** Customer 1–3 & Dyna Bro expansion poses, Cinderblock Chopper Easter egg
 
@@ -307,11 +307,11 @@ create table if not exists public.analytics_events (
 - Built modular `src/features/roast-card/` client-side HTML5 Canvas comic PNG exporter (`Square 1:1` & `Story 9:16`, Web Share API + PNG download + caption copy) accessible from both `StaffDialogueBox.tsx` and `ServiceCounterModal.tsx`.
 - **Verification Gate Passed:** Unit tests (`jiti`), `eslint .`, `tsc --noEmit`, `next build` (`29/29`), and local `127.0.0.1:3099` API probes all passed.
 
-### Wave 4 — Modular In-Site Selfie Contest Station **(Next Up — Est. ~4–5 Days)**
-- Author and apply `supabase/migrations/007_selfie_contests.sql` (`selfie_contests`, `character_selfies`, `selfie_votes`, Storage `selfies` bucket + RLS) and build `src/features/selfie-contest/`.
-- Implement 3D Photo Mode composer with Scooter (open SSO), V (opt-in Exclusive Circle + witty roast), and Dick (verified buyer `total_orders >= 1` + merch roast) gates.
-- Add instant personal download/share, contest submission to `/admin` moderation queue, SSO upvoting gallery, and in-shop Winner Board.
-- **Verification Gate:** Non-buyers are gated and roasted by Dick; V enforces opt-in circle logic; `/admin` approval publishes entries to the gallery; 1 vote per SSO user is enforced; top entry highlights as Winner.
+### Wave 4 — Modular In-Site Selfie Contest Station **(Completed / Verified)**
+- Authored and applied `supabase/migrations/007_selfie_contests.sql` (`selfie_contests`, `character_selfies`, `selfie_votes`, atomic vote trigger `trg_sync_character_selfie_vote_count`, Storage `selfies` bucket + RLS, initial active contest seed) with zero Supabase security/performance advisor issues on new tables.
+- Built modular `src/features/selfie-contest/` (`types.ts`, `gates.ts`, `serverHelpers.ts`, `canvasCaptureBridge.ts`, `selfieCanvasRenderer.ts`, `SelfieWinnerBoard3D.tsx`, `SelfieContestModal.tsx`, `AdminSelfiesTab.tsx`), mounted the 3D Winner Board on the Left-Back Showroom Wall, wired `ShopFloorHUD`, `ShopDeepLinkRouter` (`?dept=selfies&character=...`), `StaffDialogueBox`/`staffDialogue.ts`, `AccountModal` (`v_circle_opt_in`), `/admin → Selfies & Contest`, `privacy`/`terms`, and analytics events.
+- Implemented server-enforced APIs (`GET /api/selfies`, `POST /api/selfies/submit` with MIME + binary magic-byte validation, `POST /api/selfies/vote`, and `GET/POST/PATCH/DELETE /api/admin/selfies`) preserving Scooter (open SSO), V (Exclusive Circle opt-in + refusal roast), and Dick (verified buyer `total_orders >= 1` + merch roast) gates.
+- **Verification Gate Passed:** Unit tests (`jiti`), `eslint .`, `tsc --noEmit`, `next build` (`33/33` pages), Supabase `get_advisors`, and live local `127.0.0.1:3098` probes all passed.
 
 ### Wave 5 — Weekly Community Mad-Libs Skit Engine, `HardRToons` Sync & Official-API Social Pipeline **(Queued — Est. ~5–7 Days)**
 - Author and apply `supabase/migrations/008_skit_madlibs.sql` and build `src/features/skit-madlibs/` (`/admin` template builder, SSO blank submission with Veo 3.1 policy filters, SSO voting, `EpisodeManifest` JSON exporter with community writer credits).

@@ -17,6 +17,7 @@ import { RepairOrderModal } from '@/components/ui/RepairOrderModal';
 import { TutorialWalkthrough } from '@/components/ui/TutorialWalkthrough';
 import { ShopWallAtlasModal } from '@/features/atlas/ShopWallAtlasModal';
 import { RoastCardModal } from '@/features/roast-card/RoastCardModal';
+import { SelfieContestModal } from '@/features/selfie-contest/SelfieContestModal';
 
 export default function HomePage() {
   return (
@@ -30,6 +31,7 @@ export default function HomePage() {
       <ServiceCounterModal />
       <FlatRateMasterModal />
       <ShopWallAtlasModal />
+      <SelfieContestModal />
       <AccountModal />
       <RoastCardModal />
       <FrontDoorGateModal />

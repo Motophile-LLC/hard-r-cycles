@@ -72,12 +72,27 @@ export default function PrivacyPage() {
 
       <section className="space-y-1.5">
         <h2 className="text-base font-black uppercase text-black">
-          5. Data Access &amp; Deletion
+          5. In-Site Selfie Contest &amp; Public Gallery
+        </h2>
+        <p>
+          Entering or voting in the <strong>Selfie Contest Station</strong> requires
+          Google or Apple Single Sign-On. Submitted composite selfies are stored in our
+          public <code className="rounded bg-zinc-100 px-1 font-bold">selfies</code>{' '}
+          Supabase Storage bucket and remain pending until approved by a Hard R Cycles
+          administrator. Sharing your optional social media handle is voluntary and used
+          only to credit your gallery card or winning channel shoutout.
+        </p>
+      </section>
+
+      <section className="space-y-1.5">
+        <h2 className="text-base font-black uppercase text-black">
+          6. Data Access &amp; Deletion
         </h2>
         <p>
           You can clear local cart and preference data at any time by clearing browser
-          site storage. To request deletion or lookup of an order record or repair order
-          entry, contact us via the support email shown on your Stripe order receipt.
+          site storage. To request deletion or lookup of an order record, repair order
+          entry, or submitted Selfie Contest image, contact us via the support email shown
+          on your Stripe order receipt.
         </p>
       </section>
     </LegalPageShell>

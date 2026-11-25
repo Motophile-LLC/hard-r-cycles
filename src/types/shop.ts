@@ -10,6 +10,10 @@ import type {
   ResolvedNpcMemoryState,
 } from '@/features/npc-memory/types';
 import type { RoastCardPayload } from '@/features/roast-card/types';
+import type {
+  SelfieBoardSummary,
+  SelfieCharacterId,
+} from '@/features/selfie-contest/types';
 
 export type {
   AtlasPinDot,
@@ -20,6 +24,8 @@ export type {
   CustomerTier,
   ResolvedNpcMemoryState,
   RoastCardPayload,
+  SelfieBoardSummary,
+  SelfieCharacterId,
 };
 
 export type RackSlot =
@@ -64,7 +70,8 @@ export type CameraFocusZone =
   | 'PARTS'
   | 'SERVICE'
   | 'BAYS'
-  | 'ATLAS';
+  | 'ATLAS'
+  | 'SELFIES';
 
 export type ShopDrawerKind =
   | null
@@ -74,6 +81,7 @@ export type ShopDrawerKind =
   | 'SERVICE_COUNTER'
   | 'FLAT_RATE_MASTER'
   | 'ATLAS'
+  | 'SELFIE_CONTEST'
   | 'CART';
 
 export type RackFilter =

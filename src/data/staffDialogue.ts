@@ -646,6 +646,35 @@ function resolveStaffReplyCore(
     };
   }
 
+  // 3.5. In-Site Selfie Contest Station
+  if (/selfie|photo|contest|picture|winner board|booth/.test(q)) {
+    return {
+      staffId,
+      portraitId:
+        staffId === 'v'
+          ? portrait('v-smirk')
+          : staffId === 'dick'
+            ? portrait('dick-smartass')
+            : portrait('scooter-hyped'),
+      moodLabel: 'SELFIE BOOTH LIVE',
+      tierBadge,
+      speakerName: meta.name,
+      speakerRole: meta.role,
+      message:
+        staffId === 'dick'
+          ? 'The Selfie Winner Board is mounted on the left showroom wall. Scooter snaps with any SSO visitor, V requires an Exclusive Circle opt-in, and my booth is for verified paying Hard R customers only.'
+          : staffId === 'v'
+            ? 'Our Selfie Contest Booth is live! Snap with Scooter anytime, opt into my Exclusive Circle for a shot behind the velvet rope, or buy a Hard R piece to unlock Dick.'
+            : '*POP!* Come take a selfie with me at the Selfie Contest Station! No order required for my booth — top voted entry hits the Winner Board!',
+      suggestedProducts: [],
+      quickReplies: QUICK_REPLIES[staffId],
+      actionButton: {
+        label: `Open ${meta.name}'s Selfie Booth`,
+        drawer: 'SELFIE_CONTEST',
+      },
+    };
+  }
+
   // 4. Flat Rate Panic gameplay tips
   if (/game|bay|play|panic|socket|torque|wrench|breaker|score/.test(q)) {
     return {

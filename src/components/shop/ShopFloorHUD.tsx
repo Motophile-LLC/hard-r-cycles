@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  Camera,
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
@@ -33,6 +34,7 @@ import type {
   AtlasPinDot,
   CustomerMemoryRecord,
   CustomerOrderSummary,
+  SelfieBoardSummary,
   ShopProduct,
   UserProfile,
 } from '@/types/shop';
@@ -59,6 +61,7 @@ export function ShopFloorHUD() {
   const atlasTotalPins = useShopStore((s) => s.atlasTotalPins);
   const hasSignedAtlas = useShopStore((s) => s.hasSignedAtlas);
   const atlasPromptDismissed = useShopStore((s) => s.atlasPromptDismissed);
+  const selfieWinnerSummary = useShopStore((s) => s.selfieWinnerSummary);
 
   const floorTickRef = useRef(0);
   const lastCustomerIdRef = useRef<string | undefined>(undefined);
@@ -191,6 +194,22 @@ export function ShopFloorHUD() {
             );
         },
       )
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [authAccessToken]);
+
+  // Hydrate 3D Selfie Winner Board summary on floor load
+  useEffect(() => {
+    let active = true;
+    fetch('/api/selfies?summary=1')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { boardSummary?: SelfieBoardSummary | null } | null) => {
+        if (!active || !data?.boardSummary) return;
+        useShopStore.getState().setSelfieWinnerSummary(data.boardSummary);
+      })
       .catch(() => undefined);
 
     return () => {
@@ -367,6 +386,28 @@ export function ShopFloorHUD() {
               <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-emerald-300">
                 {atlasTotalPins}
               </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                trackShopEvent(
+                  'selfie_station_open',
+                  { source: 'header_hud' },
+                  authAccessToken,
+                );
+                useShopStore.getState().openSelfieStation();
+              }}
+              aria-label="Open Selfie Contest Station"
+              className="flex cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-sky-200 px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-sky-300 sm:gap-1.5 sm:px-2.5"
+            >
+              <Camera className="h-3.5 w-3.5 shrink-0 text-sky-900" aria-hidden="true" />
+              <span className="hidden sm:inline">Selfies</span>
+              {(selfieWinnerSummary?.approvedCount ?? 0) > 0 ? (
+                <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-sky-300">
+                  {selfieWinnerSummary?.approvedCount}
+                </span>
+              ) : null}
             </button>
 
             <button
