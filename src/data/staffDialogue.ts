@@ -5,7 +5,12 @@ import {
   formatItemPhrase,
   resolveCustomerMemoryState,
 } from '@/features/npc-memory/resolver';
+import {
+  buildEpisodeLoreDialogue,
+  matchEpisodeLoreForQuery,
+} from '@/features/skit-madlibs/episodeMatcher';
 import type {
+  EpisodeKnowledgeRecord,
   ResolvedNpcMemoryState,
   ShopProduct,
   StaffDialogueState,
@@ -43,6 +48,7 @@ const QUICK_REPLIES: Record<StaffId, { label: string; query: string }[]> = {
     { label: 'Got hoodies?', query: 'hoodie' },
     { label: 'How do sizes fit?', query: 'sizing fit fabric cotton' },
     { label: "Where's my order?", query: 'where is my order shipping tracking status' },
+    { label: 'New cartoon episode?', query: 'cartoon episode shop tv' },
     { label: 'My shop status / VIP?', query: 'vip secret stash status tier' },
   ],
   dick: [
@@ -50,12 +56,14 @@ const QUICK_REPLIES: Record<StaffId, { label: string; query: string }[]> = {
     { label: 'VIN Diag Counter', query: 'vin diagnostic repair' },
     { label: "Where's my order?", query: 'where is my order shipping tracking status' },
     { label: 'Flat Rate tips', query: 'flat rate panic game tips' },
+    { label: 'New cartoon episode?', query: 'cartoon episode shop tv' },
     { label: 'My shop status / VIP?', query: 'vip secret stash status tier' },
   ],
   scooter: [
     { label: 'What should I buy?', query: 'recommend merch tee' },
     { label: "Where's my order?", query: 'where is my order shipping tracking status' },
     { label: 'How do I play Bays?', query: 'game flat rate bay sockets' },
+    { label: 'New cartoon episode?', query: 'cartoon episode shop tv' },
     { label: 'Drop any wrenches today?', query: 'wrench dropped' },
   ],
 };
@@ -345,8 +353,15 @@ export function resolveStaffReply(
   rawQuery: string,
   products: ShopProduct[],
   memoryState?: ResolvedNpcMemoryState,
+  episodes: EpisodeKnowledgeRecord[] = [],
 ): StaffDialogueState {
-  const reply = resolveStaffReplyCore(staffId, rawQuery, products, memoryState);
+  const reply = resolveStaffReplyCore(
+    staffId,
+    rawQuery,
+    products,
+    memoryState,
+    episodes,
+  );
   const cleanedQuery = rawQuery.trim();
   return cleanedQuery ? { ...reply, lastUserQuery: cleanedQuery } : reply;
 }
@@ -356,6 +371,7 @@ function resolveStaffReplyCore(
   rawQuery: string,
   products: ShopProduct[],
   memoryState?: ResolvedNpcMemoryState,
+  episodes: EpisodeKnowledgeRecord[] = [],
 ): StaffDialogueState {
   const q = rawQuery.trim().toLowerCase();
   const meta = STAFF_META[staffId];
@@ -523,7 +539,7 @@ function resolveStaffReplyCore(
   }
 
   // 0. Flat Rate Panic discount codes / Cart rewards
-  if (/discount|coupon|promo|reward|cart|bag|code|free shipping/.test(q)) {
+  if (/discount|coupon|promo|reward|\bcart\b|\bbag\b|\bcode\b|free shipping/.test(q)) {
     const originals = products.filter((p) => p.checkout_mode !== 'shopify_link').slice(0, 2);
     return {
       staffId,
@@ -673,6 +689,24 @@ function resolveStaffReplyCore(
         drawer: 'SELFIE_CONTEST',
       },
     };
+  }
+
+  // 3.6. HardRToons Episode & Shop TV Lore ($0 local keyword/tag matching)
+  if (
+    episodes.length > 0 &&
+    (!/\b(?:tee|tees|shirt|shirts|hoodie|hoodies|apparel|buy|rack)\b/i.test(q) ||
+      /\b(?:episode|cartoon|skit|tv|show|watch|hardrtoons)\b/i.test(q))
+  ) {
+    const matchedEpisode = matchEpisodeLoreForQuery(q, episodes);
+    if (matchedEpisode) {
+      return buildEpisodeLoreDialogue({
+        staffId,
+        episode: matchedEpisode,
+        products: visibleProducts,
+        memoryState: mem,
+        quickReplies: QUICK_REPLIES[staffId],
+      });
+    }
   }
 
   // 4. Flat Rate Panic gameplay tips

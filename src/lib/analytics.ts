@@ -18,7 +18,11 @@ export type ShopAnalyticsEventName =
   | 'selfie_v_circle_opt_in'
   | 'selfie_download_share'
   | 'selfie_contest_submit'
-  | 'selfie_contest_vote';
+  | 'selfie_contest_vote'
+  | 'skit_tv_open'
+  | 'skit_blank_submit'
+  | 'skit_vote'
+  | 'episode_archive_view';
 
 /**
  * Builds the tracked Flat Rate Master partner referral URL (`ref=ZUPH9BXM`),

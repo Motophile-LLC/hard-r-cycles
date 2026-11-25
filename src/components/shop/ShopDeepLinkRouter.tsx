@@ -220,12 +220,12 @@ export function ShopDeepLinkRouter() {
         }
         case 'skit':
         case 'madlibs':
-          store.setCameraFocus('SERVICE');
-          store.pushOverheadBark(
-            'dick',
-            'Weekly Mad-Libs Skit Board launches in Wave 5. Buy a shirt while you wait.',
-            6500,
-          );
+          store.openSkitTv('skit');
+          break;
+        case 'tv':
+        case 'episodes':
+        case 'shoptv':
+          store.openSkitTv('archive');
           break;
         default:
           break;

@@ -68,7 +68,19 @@ export default function TermsPage() {
 
       <section className="space-y-1.5">
         <h2 className="text-base font-black uppercase text-black">
-          5. Intellectual Property &amp; Gameplay Rules
+          5. Weekly Mad-Libs Skits &amp; Community Comedy Licensing
+        </h2>
+        <p>
+          By submitting fill-in-the-blank lines to the Shop TV Mad-Libs Skit Board,
+          you affirm your entry is original, safe for general comedy publication, and
+          you grant Hard R Cycles a non-exclusive license to adapt winning entries into
+          animated episodes and social clips with attribution to your writer handle.
+        </p>
+      </section>
+
+      <section className="space-y-1.5">
+        <h2 className="text-base font-black uppercase text-black">
+          6. Intellectual Property &amp; Gameplay Rules
         </h2>
         <p>
           All Hard R Cycles characters, original artwork, shop audio, and codebase remain
@@ -79,7 +91,7 @@ export default function TermsPage() {
       </section>
 
       <section className="space-y-1.5">
-        <h2 className="text-base font-black uppercase text-black">6. Contact</h2>
+        <h2 className="text-base font-black uppercase text-black">7. Contact</h2>
         <p>
           For order questions, copyright inquiries, or support, reach out through the
           contact channel listed on your Stripe receipt or MotophileUSA storefront.

@@ -21,6 +21,10 @@ const ALLOWED_EVENTS = new Set<ShopAnalyticsEventName>([
   'selfie_download_share',
   'selfie_contest_submit',
   'selfie_contest_vote',
+  'skit_tv_open',
+  'skit_blank_submit',
+  'skit_vote',
+  'episode_archive_view',
 ]);
 
 type CleanMetadataValue = string | number | boolean | null;

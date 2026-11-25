@@ -1,7 +1,7 @@
 # Hard R Cycles — Master Plan & Phase 2 Community Blueprint
 
-**Status:** v1 + Phase 2 **Waves 0–4 Completed & Verified** (`https://hardrcycles.com`) — **Next Up: Wave 5 (Weekly Community Mad-Libs Skit Engine & Official-API Social Pipeline)**  
-**Supabase Project:** `szrkpwtavfzmnzctsixx` (Migrations `001`–`005` & `007` applied in production; `006_orders_delivered_status.sql` authored locally as optional run; Next migration: `008_skit_madlibs.sql`)  
+**Status:** v1 + Phase 2 **Waves 0–5 Completed & Verified** (`https://hardrcycles.com`) — **All Phase 2 Launch Waves Built & Verified Locally**  
+**Supabase Project:** `szrkpwtavfzmnzctsixx` (Migrations `001`–`005`, `007`, and `008` applied in production; `006_orders_delivered_status.sql` authored locally as optional run)  
 **Workspaces:**
 - `d:\HardRCyclessite` — Unified 3D Dealership, Storefront & *Flat Rate Panic*
 - `d:\HardRToons` — Automated 2D Cartoon Production Pipeline
@@ -12,7 +12,7 @@
 
 ## 1. Current v1 Live State Audit (What Is Built Today)
 
-Everything planned across original Phases 0 through 5 and Phase 2 Waves 0–3 is now implemented and verified in production (`d:\HardRCyclessite`). Phase 2 community Waves 4–5 remain queued below.
+Everything planned across original Phases 0 through 5 and Phase 2 Waves 0–5 is now implemented and verified (`d:\HardRCyclessite`).
 
 | Plan Phase | Actual Status Today | Live Implementation & Remaining Scope |
 | :--- | :--- | :--- |
@@ -253,12 +253,13 @@ create table if not exists public.analytics_events (
 - `public.selfie_votes` — SSO vote ledger (`contest_id`, `selfie_id`, `user_id` FK, unique `(selfie_id, user_id)` + atomic `trg_sync_character_selfie_vote_count` trigger).
 - Supabase Storage `selfies` bucket (`3 MB` limit, `image/png`, `image/jpeg`, `image/webp`) with public read policy and server-mediated upload/purge.
 
-### Migration `008_skit_madlibs.sql` **(Queued for Wave 5)**
+### Migration `008_skit_madlibs.sql` **(Applied in Supabase Production)**
 
-- `public.skit_contests` — Weekly script competitions (`id`, `slug`, `title`, `premise`, `template_beats` JSONB, `submission_closes_at`, `voting_closes_at`, `status`: `submitting | voting | locked | published`, `exported_manifest` JSONB).
-- `public.skit_blanks` — Ordered fill-in slots per contest (`id`, `contest_id`, `blank_key`, `prompt_label`, `max_chars`).
-- `public.skit_submissions` — SSO user entries per blank (`id`, `contest_id`, `blank_id`, `user_id` FK, `writer_handle`, `entry_text`, `moderation_status`: `approved | flagged | rejected`, `vote_count`).
-- `public.skit_votes` — SSO voting table (`id`, `contest_id`, `blank_id`, `submission_id`, `user_id` FK, unique `(blank_id, user_id)`).
+- `public.skit_contests` — Weekly script competitions (`id`, `slug`, `episode_code`, `title`, `premise`, `template_beats` JSONB, `character_appearances`, `merch_drop_sku`, `submission_closes_at`, `voting_closes_at`, `status`: `submitting | voting | locked | published`, `exported_manifest` JSONB).
+- `public.skit_blanks` — Ordered fill-in slots per contest (`id`, `contest_id`, `sort_order`, `blank_key`, `prompt_label`, `placeholder_example`, `max_chars`, `winning_submission_id` FK).
+- `public.skit_submissions` — SSO user entries per blank (`id`, `contest_id`, `blank_id`, `user_id` FK, `writer_handle`, `entry_text`, `moderation_status`: `approved | flagged | rejected`, `moderation_reason`, `vote_count`, 1 active entry per SSO user per blank).
+- `public.skit_votes` — SSO voting ledger (`id`, `contest_id`, `blank_id`, `submission_id`, `user_id` FK, unique `(blank_id, user_id)` + atomic `trg_sync_skit_submission_vote_count` trigger).
+- `public.social_dispatch_queue` — Server-mediated Official Publishing API ledger (`source_type`, `channel_handle`: `hardrcycles | dick | v | scooter`, `platform`, `caption`, `deep_link_url`, `status`: `draft | dry_run_ok | queued | published | failed`, `provider_response`).
 
 ---
 
@@ -280,8 +281,8 @@ create table if not exists public.analytics_events (
 - **DONE (Wave 2):** 3D Shop Wall Atlas board art + pulsing LED pin markers (`src/features/atlas/ShopWallAtlas3D.tsx`)
 - **DONE (Wave 3):** Live Option B VIN Diagnostic Counter terminal UI (`src/components/shop/ServiceCounterModal.tsx`) + `$0` Shareable Roast Card Canvas exporter (`src/features/roast-card/RoastCardModal.tsx`)
 - **DONE (Wave 4):** In-shop 3D Selfie Winner Board (`src/features/selfie-contest/SelfieWinnerBoard3D.tsx`) + `$0` Photo Booth frames (`Scooter`, `V`, `Dick`) & live 3D snapshot bridge
+- **DONE (Wave 5):** Rolling cel-shaded CRT Shop TV Cart prop (`src/features/skit-madlibs/ShopTvProp3D.tsx`) + accessible `<dialog>` Mad-Libs & Episode Archive modal (`src/features/skit-madlibs/ShopTvSkitModal.tsx`)
 - **Queued:** VIP Secret Stash rack signage & Motophile Partner Rack header plaque (once native dropship products launch)
-- **Queued (Wave 5):** Shop TV / Weekly Mad-Libs Skit Archive console prop
 - **Queued (Deferred Polish):** Customer 1–3 & Dyna Bro expansion poses, Cinderblock Chopper Easter egg
 
 ---
@@ -313,11 +314,11 @@ create table if not exists public.analytics_events (
 - Implemented server-enforced APIs (`GET /api/selfies`, `POST /api/selfies/submit` with MIME + binary magic-byte validation, `POST /api/selfies/vote`, and `GET/POST/PATCH/DELETE /api/admin/selfies`) preserving Scooter (open SSO), V (Exclusive Circle opt-in + refusal roast), and Dick (verified buyer `total_orders >= 1` + merch roast) gates.
 - **Verification Gate Passed:** Unit tests (`jiti`), `eslint .`, `tsc --noEmit`, `next build` (`33/33` pages), Supabase `get_advisors`, and live local `127.0.0.1:3098` probes all passed.
 
-### Wave 5 — Weekly Community Mad-Libs Skit Engine, `HardRToons` Sync & Official-API Social Pipeline **(Queued — Est. ~5–7 Days)**
-- Author and apply `supabase/migrations/008_skit_madlibs.sql` and build `src/features/skit-madlibs/` (`/admin` template builder, SSO blank submission with Veo 3.1 policy filters, SSO voting, `EpisodeManifest` JSON exporter with community writer credits).
-- Build `POST /api/admin/episodes` sync into `public.episode_knowledge`, wiring zero-API local keyword matching into `staffDialogue.ts` plus an in-shop **Shop TV / Skit Archive** modal.
-- Connect the 4 manually-created official social channels via official publishing APIs (or a single official multi-channel scheduler API) for weekly episode drops, cross-tags, `?dept=...&drop=...` deep links, and the weekly winning selfie shoutout.
-- **Verification Gate:** Test skit contest exports a valid `EpisodeManifest` matching `d:\HardRToons`; syncing an episode causes Dick, V, and Scooter to quote the community gag locally; official-API dry-run schedules multi-channel posts with working 3D shop deep links.
+### Wave 5 — Weekly Community Mad-Libs Skit Engine, `HardRToons` Sync & Official-API Social Pipeline **(Completed / Verified)**
+- Authored and applied `supabase/migrations/008_skit_madlibs.sql` (`skit_contests`, `skit_blanks`, `skit_submissions`, `skit_votes`, atomic vote trigger `trg_sync_skit_submission_vote_count`, `social_dispatch_queue`, seeded `ep_2026_004` `blinker-fluid-prank` + `ep_2026_003` `dyna-chicken-strips` in `episode_knowledge`) with zero Supabase security/performance advisor warnings on new tables.
+- Built modular `src/features/skit-madlibs/` (`types.ts`, `veoPolicyFilter.ts`, `episodeMatcher.ts`, `socialPublisher.ts`, `serverHelpers.ts`, `ShopTvProp3D.tsx`, `ShopTvSkitModal.tsx`, `AdminSkitsTab.tsx`) with local Veo 3.1 prompt/content filtering (`Dick` -> `the mechanic` + mandatory 2D cel-shaded prefix), `HardRToons` `prompt_pack.json` manifest compiler (`9:16`, `Veo 3.1 - Lite`, `Frames to Video`), zero-API local episode lore matching for Dick/V/Scooter (`staffDialogue.ts`, `StaffDialogueBox.tsx`), mounted rolling CRT `ShopTvProp3D` with `CAMERA_PRESETS.SKIT`, `ShopFloorHUD` hydration/CTA, `?dept=skit|madlibs|tv|episodes` deep-linking, `/admin → Skits & TV`, and `privacy`/`terms` writer disclosures.
+- Implemented `GET /api/skits`, SSO-gated `POST /api/skits/submit` & `POST /api/skits/vote`, and admin-protected `/api/admin/skits`, `/api/admin/episodes` (`episode_knowledge` upsert), and `/api/admin/social-dispatch` (official-API dry-run validator & REST dispatcher via `SOCIAL_PUBLISHER_API_URL` / `SOCIAL_PUBLISHER_API_KEY`).
+- **Verification Gate Passed:** Unit tests (`jiti`), `eslint .`, `tsc --noEmit`, `next build` (`39/39` routes), `public.products` untouched (`20` MotophileUSA rows), Supabase `get_advisors`, and live local `127.0.0.1:3097` probes all passed.
 
 ---
 

@@ -8,6 +8,7 @@ import type {
   CartItem,
   CustomerMemoryRecord,
   CustomerOrderSummary,
+  EpisodeKnowledgeRecord,
   GarageBike,
   LiveBayOccupant,
   OverheadBark,
@@ -17,6 +18,7 @@ import type {
   SelfieCharacterId,
   ShopDrawerKind,
   ShopProduct,
+  ShopTvBoardSummary,
   ShopViewMode,
   StaffDialogueState,
   StaffId,
@@ -101,6 +103,9 @@ export interface ShopStore {
   activeRoastCard: RoastCardPayload | null;
   selfieWinnerSummary: SelfieBoardSummary | null;
   selfieInitialCharacter: SelfieCharacterId | null;
+  episodesKnowledge: EpisodeKnowledgeRecord[];
+  shopTvSummary: ShopTvBoardSummary | null;
+  skitInitialTab: 'skit' | 'archive' | null;
 
   setHasHydrated: (hydrated: boolean) => void;
   setAccountModalOpen: (open: boolean) => void;
@@ -117,6 +122,11 @@ export interface ShopStore {
   setActiveRoastCard: (card: RoastCardPayload | null) => void;
   setSelfieWinnerSummary: (summary: SelfieBoardSummary | null) => void;
   openSelfieStation: (character?: SelfieCharacterId | null) => void;
+  setShopTvState: (
+    episodes: EpisodeKnowledgeRecord[],
+    summary: ShopTvBoardSummary | null,
+  ) => void;
+  openSkitTv: (tab?: 'skit' | 'archive') => void;
   setHighlightedDrop: (handle: string | null, fallbackLabel?: string | null) => void;
   setReferralSource: (ref: string | null) => void;
   setAtlasSummary: (dots: AtlasPinDot[], totalPins: number, hasSigned: boolean) => void;
@@ -193,6 +203,9 @@ export const useShopStore = create<ShopStore>()(
       activeRoastCard: null,
       selfieWinnerSummary: null,
       selfieInitialCharacter: null,
+      episodesKnowledge: [],
+      shopTvSummary: null,
+      skitInitialTab: null,
 
       setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
 
@@ -227,6 +240,22 @@ export const useShopStore = create<ShopStore>()(
           openDrawer: 'SELFIE_CONTEST',
           selfieInitialCharacter: character ?? null,
           cameraFocus: 'SELFIES',
+          cameraYawOffset: 0,
+          cameraZoomDelta: 0,
+          idleSeconds: 0,
+        }),
+
+      setShopTvState: (episodes, summary) =>
+        set({
+          episodesKnowledge: episodes,
+          shopTvSummary: summary,
+        }),
+
+      openSkitTv: (tab = 'skit') =>
+        set({
+          openDrawer: 'SKIT_TV',
+          skitInitialTab: tab,
+          cameraFocus: 'SKIT',
           cameraYawOffset: 0,
           cameraZoomDelta: 0,
           idleSeconds: 0,
@@ -313,6 +342,7 @@ export const useShopStore = create<ShopStore>()(
             highlightedDropQuery: drawer === null ? null : state.highlightedDropQuery,
             selfieInitialCharacter:
               drawer === 'SELFIE_CONTEST' ? state.selfieInitialCharacter : null,
+            skitInitialTab: drawer === 'SKIT_TV' ? state.skitInitialTab : null,
             cameraFocus:
               drawer === 'APPAREL'
                 ? 'APPAREL'
@@ -324,9 +354,11 @@ export const useShopStore = create<ShopStore>()(
                       ? 'ATLAS'
                       : drawer === 'SELFIE_CONTEST'
                         ? 'SELFIES'
-                        : resetToOverview
-                          ? 'OVERVIEW'
-                          : state.cameraFocus,
+                        : drawer === 'SKIT_TV'
+                          ? 'SKIT'
+                          : resetToOverview
+                            ? 'OVERVIEW'
+                            : state.cameraFocus,
             cameraYawOffset: resetToOverview ? 0 : state.cameraYawOffset,
             cameraZoomDelta: resetToOverview ? 0 : state.cameraZoomDelta,
             idleSeconds: 0,

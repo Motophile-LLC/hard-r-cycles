@@ -13,6 +13,7 @@ export function StaffDialogueBox() {
   const customerMemory = useShopStore((s) => s.customerMemory);
   const userProfile = useShopStore((s) => s.userProfile);
   const userOrders = useShopStore((s) => s.userOrders);
+  const episodesKnowledge = useShopStore((s) => s.episodesKnowledge);
   const [input, setInput] = useState('');
   const composingRef = useRef(false);
 
@@ -38,7 +39,13 @@ export function StaffDialogueBox() {
       userProfile,
       userOrders,
     );
-    const reply = resolveStaffReply(activeDialogue.staffId, clean, products, memState);
+    const reply = resolveStaffReply(
+      activeDialogue.staffId,
+      clean,
+      products,
+      memState,
+      episodesKnowledge,
+    );
     useShopStore.getState().setActiveDialogue(reply);
     setInput('');
   };
@@ -217,6 +224,8 @@ export function StaffDialogueBox() {
                 useShopStore.getState().setActiveDialogue(null);
                 if (targetDrawer === 'SELFIE_CONTEST') {
                   useShopStore.getState().openSelfieStation(charId);
+                } else if (targetDrawer === 'SKIT_TV') {
+                  useShopStore.getState().openSkitTv('archive');
                 } else {
                   useShopStore.getState().setOpenDrawer(targetDrawer);
                 }

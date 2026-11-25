@@ -14,6 +14,10 @@ import type {
   SelfieBoardSummary,
   SelfieCharacterId,
 } from '@/features/selfie-contest/types';
+import type {
+  EpisodeKnowledgeRecord,
+  ShopTvBoardSummary,
+} from '@/features/skit-madlibs/types';
 
 export type {
   AtlasPinDot,
@@ -22,10 +26,12 @@ export type {
   CustomerOrderStatus,
   CustomerOrderSummary,
   CustomerTier,
+  EpisodeKnowledgeRecord,
   ResolvedNpcMemoryState,
   RoastCardPayload,
   SelfieBoardSummary,
   SelfieCharacterId,
+  ShopTvBoardSummary,
 };
 
 export type RackSlot =
@@ -71,7 +77,8 @@ export type CameraFocusZone =
   | 'SERVICE'
   | 'BAYS'
   | 'ATLAS'
-  | 'SELFIES';
+  | 'SELFIES'
+  | 'SKIT';
 
 export type ShopDrawerKind =
   | null
@@ -82,6 +89,7 @@ export type ShopDrawerKind =
   | 'FLAT_RATE_MASTER'
   | 'ATLAS'
   | 'SELFIE_CONTEST'
+  | 'SKIT_TV'
   | 'CART';
 
 export type RackFilter =

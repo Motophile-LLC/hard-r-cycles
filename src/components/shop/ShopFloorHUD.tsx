@@ -9,6 +9,7 @@ import {
   MapPin,
   RotateCcw,
   Settings,
+  Tv,
   UserCheck,
   UserCircle2,
   Volume2,
@@ -34,8 +35,10 @@ import type {
   AtlasPinDot,
   CustomerMemoryRecord,
   CustomerOrderSummary,
+  EpisodeKnowledgeRecord,
   SelfieBoardSummary,
   ShopProduct,
+  ShopTvBoardSummary,
   UserProfile,
 } from '@/types/shop';
 import { withSpriteVersion } from '@/utils/spriteVersion';
@@ -62,6 +65,7 @@ export function ShopFloorHUD() {
   const hasSignedAtlas = useShopStore((s) => s.hasSignedAtlas);
   const atlasPromptDismissed = useShopStore((s) => s.atlasPromptDismissed);
   const selfieWinnerSummary = useShopStore((s) => s.selfieWinnerSummary);
+  const shopTvSummary = useShopStore((s) => s.shopTvSummary);
 
   const floorTickRef = useRef(0);
   const lastCustomerIdRef = useRef<string | undefined>(undefined);
@@ -210,6 +214,31 @@ export function ShopFloorHUD() {
         if (!active || !data?.boardSummary) return;
         useShopStore.getState().setSelfieWinnerSummary(data.boardSummary);
       })
+      .catch(() => undefined);
+
+    return () => {
+      active = false;
+    };
+  }, [authAccessToken]);
+
+  // Hydrate 3D Shop TV & Episode Lore on floor load
+  useEffect(() => {
+    let active = true;
+    fetch('/api/skits?summary=1')
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            episodes?: EpisodeKnowledgeRecord[];
+            shopTvSummary?: ShopTvBoardSummary | null;
+          } | null,
+        ) => {
+          if (!active || !data) return;
+          useShopStore
+            .getState()
+            .setShopTvState(data.episodes ?? [], data.shopTvSummary ?? null);
+        },
+      )
       .catch(() => undefined);
 
     return () => {
@@ -406,6 +435,28 @@ export function ShopFloorHUD() {
               {(selfieWinnerSummary?.approvedCount ?? 0) > 0 ? (
                 <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-sky-300">
                   {selfieWinnerSummary?.approvedCount}
+                </span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                trackShopEvent(
+                  'skit_tv_open',
+                  { source: 'header_hud', tab: 'skit' },
+                  authAccessToken,
+                );
+                useShopStore.getState().openSkitTv('skit');
+              }}
+              aria-label="Open Shop TV & Weekly Mad-Libs Skit Board"
+              className="flex cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-rose-300 px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-rose-200 sm:gap-1.5 sm:px-2.5"
+            >
+              <Tv className="h-3.5 w-3.5 shrink-0 text-rose-950" aria-hidden="true" />
+              <span className="hidden sm:inline">Shop TV</span>
+              {(shopTvSummary?.episodeCount ?? 0) > 0 ? (
+                <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-rose-300">
+                  {shopTvSummary?.episodeCount}
                 </span>
               ) : null}
             </button>

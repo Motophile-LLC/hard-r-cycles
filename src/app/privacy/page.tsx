@@ -86,13 +86,26 @@ export default function PrivacyPage() {
 
       <section className="space-y-1.5">
         <h2 className="text-base font-black uppercase text-black">
-          6. Data Access &amp; Deletion
+          6. Weekly Mad-Libs Skit Engine &amp; Writer Credits
+        </h2>
+        <p>
+          Submitting fill-in-the-blank punchlines or casting votes on the{' '}
+          <strong>Shop TV &amp; Mad-Libs Skit Board</strong> requires Google or Apple
+          Single Sign-On. Accepted submissions may be adapted into 2D animated
+          episodes on official Hard R Cycles channels with your chosen writer handle
+          credited on-screen and inside the Shop TV archive.
+        </p>
+      </section>
+
+      <section className="space-y-1.5">
+        <h2 className="text-base font-black uppercase text-black">
+          7. Data Access &amp; Deletion
         </h2>
         <p>
           You can clear local cart and preference data at any time by clearing browser
           site storage. To request deletion or lookup of an order record, repair order
-          entry, or submitted Selfie Contest image, contact us via the support email shown
-          on your Stripe order receipt.
+          entry, selfie submission, or skit entry, contact us via the support email
+          shown on your Stripe order receipt.
         </p>
       </section>
     </LegalPageShell>

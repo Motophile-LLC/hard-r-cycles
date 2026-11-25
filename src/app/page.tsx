@@ -18,6 +18,7 @@ import { TutorialWalkthrough } from '@/components/ui/TutorialWalkthrough';
 import { ShopWallAtlasModal } from '@/features/atlas/ShopWallAtlasModal';
 import { RoastCardModal } from '@/features/roast-card/RoastCardModal';
 import { SelfieContestModal } from '@/features/selfie-contest/SelfieContestModal';
+import { ShopTvSkitModal } from '@/features/skit-madlibs/ShopTvSkitModal';
 
 export default function HomePage() {
   return (
@@ -32,6 +33,7 @@ export default function HomePage() {
       <FlatRateMasterModal />
       <ShopWallAtlasModal />
       <SelfieContestModal />
+      <ShopTvSkitModal />
       <AccountModal />
       <RoastCardModal />
       <FrontDoorGateModal />

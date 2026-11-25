@@ -9,6 +9,7 @@ import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
 import { ShopWallAtlas3D } from '@/features/atlas/ShopWallAtlas3D';
 import { registerShopCanvasCapturer } from '@/features/selfie-contest/canvasCaptureBridge';
 import { SelfieWinnerBoard3D } from '@/features/selfie-contest/SelfieWinnerBoard3D';
+import { ShopTvProp3D } from '@/features/skit-madlibs/ShopTvProp3D';
 import { useShopStore } from '@/store/useShopStore';
 import type {
   AmbientCustomerEvent,
@@ -54,6 +55,7 @@ const CAMERA_PRESETS: Record<
   BAYS: { pos: [9.2, 5.8, 6.8], look: [4.6, 1.1, 0.35] },
   ATLAS: { pos: [-3.3, 2.75, 4.15], look: [-8.08, 2.42, 3.85] },
   SELFIES: { pos: [-3.4, 2.8, -3.65], look: [-8.08, 2.52, -3.95] },
+  SKIT: { pos: [0.85, 2.55, 7.6], look: [-2.15, 1.35, 4.65] },
 };
 
 function ShopSnapshotBridge() {
@@ -168,6 +170,7 @@ function AmbientCustomerMesh({ event }: { event: AmbientCustomerEvent }) {
       event.suggestedQuery,
       store.products,
       memState,
+      store.episodesKnowledge,
     );
     store.setActiveDialogue({
       ...reply,
@@ -1183,6 +1186,9 @@ export function DealershipScene() {
 
       {/* 3D Ribbed "USED OIL" 55-Gallon Drum & Orange Safety Traffic Cone */}
       <OilDrumAndCone3D position={[0.95, 0.12, 4.45]} />
+
+      {/* 3D Rolling CRT Shop TV Cart (Weekly Mad-Libs Skit Engine & Episode Archive) */}
+      <ShopTvProp3D position={[-2.15, 0.12, 4.65]} rotationY={0.42} />
 
       {/* Visiting Ambient Customer Chaos Standee */}
       <AmbientCustomerStandee />

@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { SsoSignInButtons } from '@/components/auth/SsoSignInButtons';
 import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
 import { AdminSelfiesTab } from '@/features/selfie-contest/AdminSelfiesTab';
+import { AdminSkitsTab } from '@/features/skit-madlibs/AdminSkitsTab';
 import { getSupabaseBrowserAuthClient } from '@/lib/supabaseClient';
 import type {
   CheckoutMode,
@@ -100,7 +101,9 @@ interface AdminLeaderboardRow {
 export function AdminDashboardClient() {
   const [status, setStatus] = useState<AdminStatusPayload | null>(null);
   const [accessToken, setAccessToken] = useState<string>('');
-  const [activeTab, setActiveTab] = useState<'users' | 'products' | 'orders' | 'rewards' | 'selfies'>('users');
+  const [activeTab, setActiveTab] = useState<
+    'users' | 'products' | 'orders' | 'rewards' | 'selfies' | 'skits'
+  >('users');
   const [selfiePendingCount, setSelfiePendingCount] = useState(0);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -582,6 +585,7 @@ export function AdminDashboardClient() {
               { id: 'orders' as const, label: `Orders & DIY Queue (${orders.length})` },
               { id: 'rewards' as const, label: `Rewards & Scores (${rewardClaims.length})` },
               { id: 'selfies' as const, label: `Selfies & Contest (${selfiePendingCount} pending)` },
+              { id: 'skits' as const, label: 'Skits & TV' },
             ].map((t) => (
               <button
                 key={t.id}
@@ -1287,6 +1291,21 @@ export function AdminDashboardClient() {
                 setActionError(err);
               }}
               onPendingCountChange={setSelfiePendingCount}
+            />
+          ) : null}
+
+          {/* TAB 6: WEEKLY SKITS, SHOP TV EPISODES & OFFICIAL SOCIAL DISPATCH */}
+          {activeTab === 'skits' ? (
+            <AdminSkitsTab
+              accessToken={accessToken}
+              onNotice={(msg) => {
+                setActionError(null);
+                setActionNotice(msg);
+              }}
+              onError={(err) => {
+                setActionNotice(null);
+                setActionError(err);
+              }}
             />
           ) : null}
         </div>
