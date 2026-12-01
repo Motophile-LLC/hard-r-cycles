@@ -76,10 +76,30 @@ export const STUDIO_BACKDROPS: StudioBackdropOption[] = [
   },
 ];
 
+export interface StudioMouthAnchor {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tiltRad?: number;
+}
+
+export interface StudioEyeAnchor {
+  x: number;
+  y: number;
+  rx: number;
+  ry: number;
+  angle?: number;
+}
+
 export interface StudioMoodOption {
   id: string;
   label: string;
   portraitUrl: string;
+  headScale: number;
+  mouthAnchor: StudioMouthAnchor;
+  eyeAnchors: StudioEyeAnchor[];
+  skipMouthAnim?: boolean;
 }
 
 export interface StudioCharacterRigMeta {
@@ -88,11 +108,11 @@ export interface StudioCharacterRigMeta {
   roleTitle: string;
   accentHex: string;
   badgeBg: string;
-  skinPatchHex: string;
+  eyelidSkinHex: string;
+  mouthPatchHex: string;
   mouthShadowHex: string;
-  // Normalized within drawn portrait bounding box (0..1)
-  mouthAnchor: { x: number; y: number; w: number; h: number };
-  eyeAnchors: Array<{ x: number; y: number; w: number }>;
+  lipColorHex?: string;
+  hasBeard?: boolean;
   skipEyeBlink?: boolean;
   moods: StudioMoodOption[];
 }
@@ -107,43 +127,76 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Owner & Master Mechanic',
     accentHex: '#fbbf24',
     badgeBg: '#dc2626',
-    skinPatchHex: '#6c6864',
-    mouthShadowHex: '#3f3d3a',
-    mouthAnchor: { x: 0.48, y: 0.565, w: 0.21, h: 0.085 },
-    eyeAnchors: [
-      { x: 0.39, y: 0.405, w: 0.11 },
-      { x: 0.565, y: 0.405, w: 0.11 },
-    ],
+    eyelidSkinHex: '#cfa88e',
+    mouthPatchHex: '#595551',
+    mouthShadowHex: '#33312e',
+    hasBeard: true,
     moods: [
       {
-        id: 'front',
-        label: 'Deadpan',
-        portraitUrl: withSpriteVersion('/sprites/portraits/dick-front.png'),
+        id: 'glaring',
+        label: 'Glaring',
+        portraitUrl: withSpriteVersion('/sprites/portraits/dick-glaring.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.5, y: 0.612, w: 0.28, h: 0.11, tiltRad: 0 },
+        eyeAnchors: [
+          { x: 0.395, y: 0.415, rx: 0.085, ry: 0.042, angle: 0.08 },
+          { x: 0.605, y: 0.415, rx: 0.085, ry: 0.042, angle: -0.08 },
+        ],
       },
       {
         id: 'smartass',
         label: 'Smartass',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-smartass.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.568, y: 0.595, w: 0.33, h: 0.105, tiltRad: -0.04 },
+        eyeAnchors: [
+          { x: 0.475, y: 0.395, rx: 0.08, ry: 0.04, angle: 0.04 },
+          { x: 0.675, y: 0.398, rx: 0.075, ry: 0.038, angle: -0.04 },
+        ],
       },
       {
-        id: 'glaring',
-        label: 'Glaring',
-        portraitUrl: withSpriteVersion('/sprites/portraits/dick-glaring.png'),
+        id: 'front',
+        label: 'Deadpan',
+        portraitUrl: withSpriteVersion('/sprites/portraits/dick-front.png'),
+        headScale: 1.18,
+        mouthAnchor: { x: 0.455, y: 0.455, w: 0.21, h: 0.085, tiltRad: -0.04 },
+        eyeAnchors: [
+          { x: 0.375, y: 0.29, rx: 0.06, ry: 0.032, angle: 0.05 },
+          { x: 0.535, y: 0.285, rx: 0.06, ry: 0.032, angle: -0.05 },
+        ],
       },
       {
         id: 'furious',
         label: 'Furious',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-furious.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.535, y: 0.64, w: 0.26, h: 0.16, tiltRad: 0 },
+        eyeAnchors: [
+          { x: 0.45, y: 0.4, rx: 0.08, ry: 0.055, angle: 0.1 },
+          { x: 0.64, y: 0.405, rx: 0.08, ry: 0.055, angle: -0.1 },
+        ],
       },
       {
         id: 'eyeroll',
         label: 'Eye Roll',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-eyeroll.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.54, y: 0.615, w: 0.26, h: 0.1, tiltRad: -0.02 },
+        eyeAnchors: [
+          { x: 0.46, y: 0.415, rx: 0.08, ry: 0.04, angle: 0.04 },
+          { x: 0.66, y: 0.415, rx: 0.08, ry: 0.04, angle: -0.04 },
+        ],
       },
       {
         id: 'stoked',
         label: 'Stoked',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-stoked.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.54, y: 0.615, w: 0.3, h: 0.13, tiltRad: -0.02 },
+        eyeAnchors: [
+          { x: 0.455, y: 0.415, rx: 0.08, ry: 0.05, angle: 0.02 },
+          { x: 0.655, y: 0.415, rx: 0.08, ry: 0.05, angle: -0.02 },
+        ],
       },
     ],
   },
@@ -153,23 +206,32 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Apparel & Merch Boss',
     accentHex: '#34d399',
     badgeBg: '#059669',
-    skinPatchHex: '#946247',
+    eyelidSkinHex: '#946247',
+    mouthPatchHex: '#946247',
     mouthShadowHex: '#6c422c',
-    mouthAnchor: { x: 0.465, y: 0.62, w: 0.19, h: 0.08 },
-    eyeAnchors: [
-      { x: 0.395, y: 0.42, w: 0.105 },
-      { x: 0.565, y: 0.42, w: 0.105 },
-    ],
+    lipColorHex: '#8b4942',
     moods: [
       {
         id: 'smirk',
         label: 'Smirk',
         portraitUrl: withSpriteVersion('/sprites/portraits/v-smirk.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.34, y: 0.625, w: 0.25, h: 0.088, tiltRad: 0.02 },
+        eyeAnchors: [
+          { x: 0.255, y: 0.422, rx: 0.068, ry: 0.036, angle: 0.03 },
+          { x: 0.455, y: 0.426, rx: 0.07, ry: 0.036, angle: -0.04 },
+        ],
       },
       {
         id: 'eyeroll',
         label: 'Eye Roll',
         portraitUrl: withSpriteVersion('/sprites/portraits/v-eyeroll.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.57, y: 0.605, w: 0.21, h: 0.078, tiltRad: -0.02 },
+        eyeAnchors: [
+          { x: 0.495, y: 0.412, rx: 0.072, ry: 0.036, angle: 0.03 },
+          { x: 0.672, y: 0.41, rx: 0.072, ry: 0.036, angle: -0.03 },
+        ],
       },
     ],
   },
@@ -179,43 +241,77 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Shop Apprentice',
     accentHex: '#38bdf8',
     badgeBg: '#0284c7',
-    skinPatchHex: '#cfa182',
-    mouthShadowHex: '#a47559',
-    mouthAnchor: { x: 0.505, y: 0.625, w: 0.21, h: 0.095 },
-    eyeAnchors: [
-      { x: 0.415, y: 0.435, w: 0.12 },
-      { x: 0.585, y: 0.435, w: 0.12 },
-    ],
+    eyelidSkinHex: '#bfa997',
+    mouthPatchHex: '#bfa997',
+    mouthShadowHex: '#937b68',
     moods: [
-      {
-        id: 'hyped',
-        label: 'Hyped',
-        portraitUrl: withSpriteVersion('/sprites/portraits/scooter-hyped.png'),
-      },
-      {
-        id: 'duh',
-        label: 'Duh',
-        portraitUrl: withSpriteVersion('/sprites/portraits/scooter-duh.png'),
-      },
       {
         id: 'clueless',
         label: 'Clueless',
         portraitUrl: withSpriteVersion('/sprites/portraits/scooter-clueless.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.552, y: 0.632, w: 0.35, h: 0.105, tiltRad: -0.06 },
+        eyeAnchors: [
+          { x: 0.455, y: 0.432, rx: 0.082, ry: 0.048, angle: 0 },
+          { x: 0.655, y: 0.43, rx: 0.082, ry: 0.048, angle: 0 },
+        ],
+      },
+      {
+        id: 'hyped',
+        label: 'Hyped',
+        portraitUrl: withSpriteVersion('/sprites/portraits/scooter-hyped.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.545, y: 0.635, w: 0.34, h: 0.135, tiltRad: -0.03 },
+        eyeAnchors: [
+          { x: 0.455, y: 0.418, rx: 0.085, ry: 0.055, angle: 0 },
+          { x: 0.655, y: 0.415, rx: 0.085, ry: 0.055, angle: 0 },
+        ],
       },
       {
         id: 'whoa',
         label: 'Whoa!',
         portraitUrl: withSpriteVersion('/sprites/portraits/scooter-whoa.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.6, y: 0.682, w: 0.21, h: 0.13, tiltRad: 0 },
+        eyeAnchors: [
+          { x: 0.49, y: 0.445, rx: 0.085, ry: 0.06, angle: 0 },
+          { x: 0.68, y: 0.445, rx: 0.085, ry: 0.06, angle: 0 },
+        ],
       },
       {
         id: 'busted',
         label: 'Busted',
         portraitUrl: withSpriteVersion('/sprites/portraits/scooter-busted.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.54, y: 0.688, w: 0.26, h: 0.1, tiltRad: -0.08 },
+        eyeAnchors: [
+          { x: 0.445, y: 0.445, rx: 0.085, ry: 0.055, angle: 0 },
+          { x: 0.64, y: 0.445, rx: 0.085, ry: 0.055, angle: 0 },
+        ],
+      },
+      {
+        id: 'duh',
+        label: 'Duh',
+        portraitUrl: withSpriteVersion('/sprites/portraits/scooter-duh.png'),
+        headScale: 1.0,
+        skipMouthAnim: true,
+        mouthAnchor: { x: 0.56, y: 0.64, w: 0.18, h: 0.08, tiltRad: 0 },
+        eyeAnchors: [
+          { x: 0.445, y: 0.445, rx: 0.075, ry: 0.038, angle: 0 },
+          { x: 0.625, y: 0.44, rx: 0.075, ry: 0.038, angle: 0 },
+        ],
       },
       {
         id: 'pop',
         label: '*POP!*',
         portraitUrl: withSpriteVersion('/sprites/portraits/scooter-pop.png'),
+        headScale: 1.0,
+        skipMouthAnim: true,
+        mouthAnchor: { x: 0.58, y: 0.64, w: 0.18, h: 0.08, tiltRad: 0 },
+        eyeAnchors: [
+          { x: 0.47, y: 0.445, rx: 0.075, ry: 0.038, angle: 0 },
+          { x: 0.655, y: 0.44, rx: 0.075, ry: 0.038, angle: 0 },
+        ],
       },
     ],
   },
@@ -225,16 +321,18 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Canyon Carver',
     accentHex: '#f97316',
     badgeBg: '#ea580c',
-    skinPatchHex: '#d49d76',
+    eyelidSkinHex: '#d49d76',
+    mouthPatchHex: '#d49b76',
     mouthShadowHex: '#a57150',
-    mouthAnchor: { x: 0.455, y: 0.635, w: 0.19, h: 0.085 },
-    eyeAnchors: [],
     skipEyeBlink: true,
     moods: [
       {
         id: 'smug',
         label: 'Smug',
         portraitUrl: withSpriteVersion('/sprites/portraits/dynabro.png'),
+        headScale: 1.0,
+        mouthAnchor: { x: 0.49, y: 0.685, w: 0.32, h: 0.105, tiltRad: -0.07 },
+        eyeAnchors: [],
       },
     ],
   },

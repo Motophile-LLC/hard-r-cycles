@@ -6,6 +6,8 @@ import {
   CheckCircle2,
   CloudUpload,
   Download,
+  Eye,
+  EyeOff,
   Mic,
   Radio,
   RefreshCw,
@@ -44,16 +46,22 @@ interface HardRCamStudioClientProps {
 }
 
 interface LocalTakeArtifact {
-  audioBlob: Blob | null;
-  audioExt: string;
   videoBlob: Blob | null;
   videoExt: string;
+  previewUrl: string | null;
   motionTrack: StudioMotionTrack;
   motionJson: string;
 }
 
-function pickSupportedMime(candidates: string[]): string {
+function pickSupportedVideoMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = [
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9,opus',
+    'video/webm',
+    'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+    'video/mp4',
+  ];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
@@ -62,8 +70,6 @@ function pickSupportedMime(candidates: string[]): string {
 
 function extFromMime(mime: string, fallback: string): string {
   if (mime.includes('mp4')) return 'mp4';
-  if (mime.includes('ogg')) return 'ogg';
-  if (mime.includes('wav')) return 'wav';
   if (mime.includes('webm')) return 'webm';
   return fallback;
 }
@@ -93,9 +99,10 @@ export function HardRCamStudioClient({
   const [moodId, setMoodId] = useState(rig.moods[0].id);
   const [takeNumber, setTakeNumber] = useState(1);
   const [showWatermark, setShowWatermark] = useState(!initialRoomCode);
-  const [autoUpload, setAutoUpload] = useState(Boolean(initialRoomCode));
+  const [autoUpload, setAutoUpload] = useState(true);
   const [hostSlateBeep, setHostSlateBeep] = useState(true);
   const [rawVoiceMic, setRawVoiceMic] = useState(true);
+  const [miniPip, setMiniPip] = useState(false);
 
   const [camActive, setCamActive] = useState(false);
   const [camLoading, setCamLoading] = useState(false);
@@ -109,6 +116,7 @@ export function HardRCamStudioClient({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [lastTake, setLastTake] = useState<LocalTakeArtifact | null>(null);
   const [assetsTick, setAssetsTick] = useState(0);
 
@@ -119,10 +127,9 @@ export function HardRCamStudioClient({
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const audioDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const lastPreviewUrlRef = useRef<string | null>(null);
 
-  const audioRecRef = useRef<MediaRecorder | null>(null);
-  const videoRecRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const recorderRef = useRef<MediaRecorder | null>(null);
   const videoChunksRef = useRef<Blob[]>([]);
   const motionFramesRef = useRef<StudioMotionFrame[]>([]);
   const recMetaRef = useRef<{
@@ -174,7 +181,7 @@ export function HardRCamStudioClient({
     accessToken,
   ]);
 
-  // Preload rig portraits and all studio backdrops for zero-hitch switching
+  // Preload rig portraits and all studio backdrops
   useEffect(() => {
     let cancelled = false;
     const urls = [
@@ -188,6 +195,15 @@ export function HardRCamStudioClient({
       cancelled = true;
     };
   }, [rig]);
+
+  // Clean up local preview blob URL on unmount
+  useEffect(() => {
+    return () => {
+      if (lastPreviewUrlRef.current) {
+        URL.revokeObjectURL(lastPreviewUrlRef.current);
+      }
+    };
+  }, []);
 
   // Auth listener
   useEffect(() => {
@@ -261,7 +277,6 @@ export function HardRCamStudioClient({
             if (found) {
               setSession(found);
               setBackdropId(found.backdrop_id || 'service_bay');
-              // Suggest next take number based on uploaded takes
               const takesRes = await fetch(
                 `/api/studio/takes?sessionId=${found.id}`,
                 { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -298,8 +313,14 @@ export function HardRCamStudioClient({
 
   const uploadTakeArtifact = useCallback(async (artifact: LocalTakeArtifact) => {
     const s = stateRef.current;
-    if (!s.accessToken || !s.session) return;
+    if (!s.accessToken) {
+      setUploadError('Not signed in — tap Save 9:16 Clip to Phone instead.');
+      return;
+    }
+
+    const targetSessionId = s.session?.id ?? 'solo';
     setUploading(true);
+    setUploadError(null);
     setUploadStatus('Requesting secure studio upload...');
 
     try {
@@ -310,81 +331,71 @@ export function HardRCamStudioClient({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          sessionId: s.session.id,
+          sessionId: targetSessionId,
           takeNumber: artifact.motionTrack.takeNumber,
           characterId: artifact.motionTrack.characterId,
-          includeAudio: Boolean(artifact.audioBlob),
+          includeAudio: false,
           includeVideo: Boolean(artifact.videoBlob),
-          audioExt: artifact.audioExt,
           videoExt: artifact.videoExt,
         }),
       });
 
       const urls = (await urlRes.json()) as {
         ok?: boolean;
+        sessionId?: string;
         error?: string;
         motion?: { path: string; token: string };
-        audio?: { path: string; token: string } | null;
         video?: { path: string; token: string } | null;
       };
 
-      if (!urlRes.ok || !urls.motion) {
-        setUploadStatus(urls.error ?? 'Upload URL failed.');
+      if (!urlRes.ok || !urls.motion || !urls.sessionId) {
+        setUploadStatus(null);
+        setUploadError(urls.error ?? 'Failed to get studio upload URL.');
         return;
       }
 
       const client = getSupabaseBrowserAuthClient();
       if (!client) {
-        setUploadStatus('Supabase client unavailable for upload.');
+        setUploadStatus(null);
+        setUploadError('Supabase client unavailable for upload.');
         return;
       }
 
-      setUploadStatus('Uploading motion, voice & 9:16 clip...');
+      setUploadStatus('Uploading motion & 9:16 clip...');
 
       const motionBlob = new Blob([artifact.motionJson], {
         type: 'application/json',
       });
-      const uploads: Array<Promise<unknown>> = [
-        client.storage
-          .from('studio-takes')
-          .uploadToSignedUrl(urls.motion.path, urls.motion.token, motionBlob, {
-            contentType: 'application/json',
-          }),
-      ];
 
-      if (urls.audio && artifact.audioBlob) {
-        uploads.push(
-          client.storage
-            .from('studio-takes')
-            .uploadToSignedUrl(
-              urls.audio.path,
-              urls.audio.token,
-              artifact.audioBlob,
-              {
-                contentType:
-                  artifact.audioBlob.type || `audio/${artifact.audioExt}`,
-              },
-            ),
-        );
+      const motionUp = await client.storage
+        .from('studio-takes')
+        .uploadToSignedUrl(urls.motion.path, urls.motion.token, motionBlob, {
+          contentType: 'application/json',
+        });
+      if (motionUp.error) {
+        setUploadStatus(null);
+        setUploadError(`Motion upload error: ${motionUp.error.message}`);
+        return;
       }
 
       if (urls.video && artifact.videoBlob) {
-        uploads.push(
-          client.storage
-            .from('studio-takes')
-            .uploadToSignedUrl(
-              urls.video.path,
-              urls.video.token,
-              artifact.videoBlob,
-              {
-                contentType:
-                  artifact.videoBlob.type || `video/${artifact.videoExt}`,
-              },
-            ),
-        );
+        const videoUp = await client.storage
+          .from('studio-takes')
+          .uploadToSignedUrl(
+            urls.video.path,
+            urls.video.token,
+            artifact.videoBlob,
+            {
+              contentType:
+                artifact.videoBlob.type || `video/${artifact.videoExt}`,
+            },
+          );
+        if (videoUp.error) {
+          setUploadStatus(null);
+          setUploadError(`Video upload error: ${videoUp.error.message}`);
+          return;
+        }
       }
-
-      await Promise.all(uploads);
 
       const saveRes = await fetch('/api/studio/takes', {
         method: 'POST',
@@ -393,7 +404,7 @@ export function HardRCamStudioClient({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          sessionId: s.session.id,
+          sessionId: urls.sessionId,
           takeNumber: artifact.motionTrack.takeNumber,
           characterId: artifact.motionTrack.characterId,
           actorName: artifact.motionTrack.actorName,
@@ -402,8 +413,8 @@ export function HardRCamStudioClient({
           clockOffsetMs: artifact.motionTrack.clockOffsetMs,
           durationMs: artifact.motionTrack.durationMs,
           backdropId: artifact.motionTrack.backdropId,
-          audioStoragePath: urls.audio?.path ?? null,
-          audioMime: artifact.audioBlob?.type ?? null,
+          audioStoragePath: null,
+          audioMime: null,
           videoStoragePath: urls.video?.path ?? null,
           videoMime: artifact.videoBlob?.type ?? null,
           motionStoragePath: urls.motion.path,
@@ -413,15 +424,18 @@ export function HardRCamStudioClient({
 
       if (!saveRes.ok) {
         const errJson = (await saveRes.json()) as { error?: string };
-        setUploadStatus(errJson.error ?? 'Saved files, but metadata failed.');
+        setUploadStatus(null);
+        setUploadError(errJson.error ?? 'Saved files, but metadata failed.');
         return;
       }
 
+      const vaultLabel = s.session ? s.session.room_code : 'SOLO-VAULT';
       setUploadStatus(
-        `Synced Take #${artifact.motionTrack.takeNumber} (${artifact.motionTrack.characterId.toUpperCase()}) uploaded!`,
+        `Saved Take #${artifact.motionTrack.takeNumber} (${artifact.motionTrack.characterId.toUpperCase()}) to ${vaultLabel}!`,
       );
     } catch (err) {
-      setUploadStatus(
+      setUploadStatus(null);
+      setUploadError(
         err instanceof Error ? err.message : 'Network error uploading take.',
       );
     } finally {
@@ -430,12 +444,7 @@ export function HardRCamStudioClient({
   }, []);
 
   const finishRecordingAndPackage = useCallback(
-    async (
-      audioBlob: Blob | null,
-      audioMime: string,
-      videoBlob: Blob | null,
-      videoMime: string,
-    ) => {
+    async (videoBlob: Blob | null, videoMime: string) => {
       const meta = recMetaRef.current;
       recMetaRef.current = null;
       if (!meta) return;
@@ -450,7 +459,7 @@ export function HardRCamStudioClient({
       const track: StudioMotionTrack = {
         version: 1,
         sessionId: s.session?.id ?? null,
-        roomCode: s.session?.room_code ?? 'SOLO',
+        roomCode: s.session?.room_code ?? 'SOLO-VAULT',
         episodeSlug: s.session?.episode_slug ?? 'Solo_Social',
         takeNumber: meta.takeNumber,
         characterId: s.characterId,
@@ -464,11 +473,17 @@ export function HardRCamStudioClient({
         frames,
       };
 
+      if (lastPreviewUrlRef.current) {
+        URL.revokeObjectURL(lastPreviewUrlRef.current);
+        lastPreviewUrlRef.current = null;
+      }
+      const previewUrl = videoBlob ? URL.createObjectURL(videoBlob) : null;
+      lastPreviewUrlRef.current = previewUrl;
+
       const artifact: LocalTakeArtifact = {
-        audioBlob,
-        audioExt: extFromMime(audioMime, 'webm'),
         videoBlob,
         videoExt: extFromMime(videoMime, 'webm'),
+        previewUrl,
         motionTrack: track,
         motionJson: JSON.stringify(track, null, 2),
       };
@@ -476,11 +491,11 @@ export function HardRCamStudioClient({
       setLastTake(artifact);
       setTakeNumber((n) => n + 1);
 
-      if (s.autoUpload && s.session && s.accessToken) {
+      if (s.autoUpload && s.accessToken) {
         await uploadTakeArtifact(artifact);
       } else {
         setUploadStatus(
-          'Take ready locally! Tap Save Clip or Upload to Studio Vault.',
+          'Clip ready locally! Preview below or tap Upload to Vault.',
         );
       }
     },
@@ -500,7 +515,6 @@ export function HardRCamStudioClient({
       isHostInitiatedRef.current = false;
 
       motionFramesRef.current = [];
-      audioChunksRef.current = [];
       videoChunksRef.current = [];
       recMetaRef.current = {
         takeNumber: cmd.takeNumber,
@@ -511,92 +525,45 @@ export function HardRCamStudioClient({
       };
 
       const audioTracks = stream.getAudioTracks();
-      const audioOnlyStream = new MediaStream(audioTracks);
       const canvasStream = canvas.captureStream(30);
-      const videoCombinedStream = new MediaStream([
+      const combinedStream = new MediaStream([
         ...canvasStream.getVideoTracks(),
         ...audioTracks,
       ]);
 
-      const audioMime = pickSupportedMime([
-        'audio/webm;codecs=opus',
-        'audio/webm',
-        'audio/mp4',
-        'audio/ogg',
-      ]);
-      const videoMime = pickSupportedMime([
-        'video/webm;codecs=vp9,opus',
-        'video/webm;codecs=vp8,opus',
-        'video/webm',
-        'video/mp4',
-      ]);
+      const videoMime = pickSupportedVideoMime();
+      let rec: MediaRecorder;
+      try {
+        rec = videoMime
+          ? new MediaRecorder(combinedStream, {
+              mimeType: videoMime,
+              videoBitsPerSecond: 2_600_000,
+              audioBitsPerSecond: 128_000,
+            })
+          : new MediaRecorder(combinedStream);
+      } catch {
+        rec = new MediaRecorder(combinedStream);
+      }
 
-      const aRec = audioMime
-        ? new MediaRecorder(audioOnlyStream, {
-            mimeType: audioMime,
-            audioBitsPerSecond: 128_000,
-          })
-        : new MediaRecorder(audioOnlyStream);
-
-      const vRec = videoMime
-        ? new MediaRecorder(videoCombinedStream, {
-            mimeType: videoMime,
-            videoBitsPerSecond: 2_800_000,
-            audioBitsPerSecond: 128_000,
-          })
-        : new MediaRecorder(videoCombinedStream);
-
-      let audioDone = false;
-      let videoDone = false;
-      let finalAudioBlob: Blob | null = null;
-      let finalVideoBlob: Blob | null = null;
-
-      const checkBothStopped = () => {
-        if (audioDone && videoDone) {
-          void finishRecordingAndPackage(
-            finalAudioBlob,
-            aRec.mimeType || audioMime,
-            finalVideoBlob,
-            vRec.mimeType || videoMime,
-          );
+      rec.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) {
+          videoChunksRef.current.push(e.data);
         }
       };
-
-      aRec.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
-      };
-      aRec.onstop = () => {
-        finalAudioBlob =
-          audioChunksRef.current.length > 0
-            ? new Blob(audioChunksRef.current, {
-                type: aRec.mimeType || audioMime || 'audio/webm',
-              })
-            : null;
-        audioDone = true;
-        checkBothStopped();
-      };
-
-      vRec.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) videoChunksRef.current.push(e.data);
-      };
-      vRec.onstop = () => {
-        finalVideoBlob =
+      rec.onstop = () => {
+        const finalMime = rec.mimeType || videoMime || 'video/mp4';
+        const videoBlob =
           videoChunksRef.current.length > 0
-            ? new Blob(videoChunksRef.current, {
-                type: vRec.mimeType || videoMime || 'video/webm',
-              })
+            ? new Blob(videoChunksRef.current, { type: finalMime })
             : null;
-        videoDone = true;
-        checkBothStopped();
+        void finishRecordingAndPackage(videoBlob, finalMime);
       };
 
-      audioRecRef.current = aRec;
-      videoRecRef.current = vRec;
-
-      aRec.start(250);
-      vRec.start(250);
+      recorderRef.current = rec;
+      rec.start(500);
       setElapsedMs(0);
       setUploadStatus(null);
+      setUploadError(null);
       setIsRecording(true);
     },
     [finishRecordingAndPackage],
@@ -610,18 +577,11 @@ export function HardRCamStudioClient({
     }
     setIsRecording(false);
     try {
-      if (audioRecRef.current && audioRecRef.current.state !== 'inactive') {
-        audioRecRef.current.stop();
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        recorderRef.current.stop();
       }
     } catch {
-      // Ignore
-    }
-    try {
-      if (videoRecRef.current && videoRecRef.current.state !== 'inactive') {
-        videoRecRef.current.stop();
-      }
-    } catch {
-      // Ignore
+      // Ignore stop error
     }
   }, []);
 
@@ -736,7 +696,7 @@ export function HardRCamStudioClient({
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: 'user',
-          width: { ideal: 640 },
+          width: { ideal: 480 },
           height: { ideal: 640 },
         },
         audio: {
@@ -753,7 +713,6 @@ export function HardRCamStudioClient({
         await videoRef.current.play();
       }
 
-      // Mic RMS analyser for live VU + fallback mouth movement
       try {
         const AudioCtx =
           window.AudioContext ||
@@ -797,6 +756,7 @@ export function HardRCamStudioClient({
     let smoothedYaw = 0;
     let smoothedJaw = 0;
     let lastUiTick = 0;
+    let lastAutoBlinkPerf = performance.now();
 
     const renderLoop = (nowPerf: number) => {
       const canvas = canvasRef.current;
@@ -826,6 +786,8 @@ export function HardRCamStudioClient({
         let jawOpen = 0;
         let blinkL = 0;
         let blinkR = 0;
+        let browUp = 0;
+        let browDown = 0;
         let headRoll = 0;
         let headYaw = 0;
         let headPitch = 0;
@@ -839,9 +801,14 @@ export function HardRCamStudioClient({
             jawOpen = sample.jawOpen;
             blinkL = sample.blinkL;
             blinkR = sample.blinkR;
+            browUp = sample.browUp;
+            browDown = sample.browDown;
             headRoll = sample.headRoll;
             headYaw = sample.headYaw;
             headPitch = sample.headPitch;
+            if (blinkL > 0.35 || blinkR > 0.35) {
+              lastAutoBlinkPerf = nowPerf;
+            }
           } else if (rms > 0.025) {
             const fallback = audioLevelToViseme(rms);
             viseme = fallback.viseme;
@@ -849,7 +816,15 @@ export function HardRCamStudioClient({
           }
         }
 
-        // Gentle exponential smoothing for cartoon head motion
+        // Gentle automatic natural blink every ~4s if actor hasn't blinked
+        const sinceBlink = nowPerf - lastAutoBlinkPerf;
+        if (sinceBlink > 3900 && sinceBlink < 4050) {
+          blinkL = 1;
+          blinkR = 1;
+        } else if (sinceBlink >= 4050) {
+          lastAutoBlinkPerf = nowPerf;
+        }
+
         smoothedRoll = smoothedRoll * 0.72 + headRoll * 0.28;
         smoothedYaw = smoothedYaw * 0.72 + headYaw * 0.28;
         smoothedJaw = smoothedJaw * 0.55 + jawOpen * 0.45;
@@ -864,13 +839,14 @@ export function HardRCamStudioClient({
             jawOpen: smoothedJaw,
             blinkL,
             blinkR,
+            browUp,
+            browDown,
             headRoll: smoothedRoll,
             headYaw: smoothedYaw,
             showWatermark: s.showWatermark,
           });
         }
 
-        // Record motion frame at ~30fps
         const meta = recMetaRef.current;
         if (s.isRecording && meta) {
           if (nowPerf - meta.lastFramePushPerf >= 30) {
@@ -893,7 +869,6 @@ export function HardRCamStudioClient({
           }
         }
 
-        // Throttle React UI state updates (~10 Hz)
         if (nowPerf - lastUiTick > 100) {
           lastUiTick = nowPerf;
           setFaceDetected(detected);
@@ -920,7 +895,6 @@ export function HardRCamStudioClient({
     if (camActive) {
       rafId = window.requestAnimationFrame(renderLoop);
     } else if (canvasRef.current) {
-      // Draw static preview frame when camera is idle
       const canvas = canvasRef.current;
       if (canvas.width !== 720 || canvas.height !== 1280) {
         canvas.width = 720;
@@ -936,6 +910,8 @@ export function HardRCamStudioClient({
           jawOpen: 0,
           blinkL: 0,
           blinkR: 0,
+          browUp: 0,
+          browDown: 0,
           headRoll: 0,
           headYaw: 0,
           showWatermark,
@@ -952,7 +928,7 @@ export function HardRCamStudioClient({
     if (!lastTake?.videoBlob) return;
     const filename = `${lastTake.motionTrack.characterId}-take-${lastTake.motionTrack.takeNumber}.${lastTake.videoExt}`;
     const file = new File([lastTake.videoBlob], filename, {
-      type: lastTake.videoBlob.type || 'video/webm',
+      type: lastTake.videoBlob.type || 'video/mp4',
     });
     const nav = navigator as Navigator & {
       canShare?: (d: ShareData) => boolean;
@@ -1017,15 +993,6 @@ export function HardRCamStudioClient({
 
   return (
     <main className="min-h-dvh bg-stone-950 px-2.5 py-3 text-black sm:px-5 sm:py-5">
-      {/* Hidden front-camera video element */}
-      <video
-        ref={videoRef}
-        playsInline
-        muted
-        autoPlay
-        className="pointer-events-none fixed -left-[9999px] h-px w-px opacity-0"
-      />
-
       <div className="mx-auto max-w-4xl space-y-3">
         {/* Top Compact Studio Bar */}
         <header className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-3 border-black bg-amber-50 px-3 py-2 shadow-[4px_4px_0px_#000]">
@@ -1039,7 +1006,7 @@ export function HardRCamStudioClient({
             </Link>
             <div>
               <p className="text-[10px] font-black uppercase text-zinc-600">
-                {session ? `ROOM: ${session.room_code}` : 'SOLO SOCIAL CAM'}
+                {session ? `ROOM: ${session.room_code}` : 'SOLO VAULT MODE'}
               </p>
               <h1 className="text-sm font-black uppercase sm:text-base">
                 HardRCam • {rig.displayName}
@@ -1092,7 +1059,6 @@ export function HardRCamStudioClient({
           <div className="grid gap-3 md:grid-cols-12">
             {/* Left / Center: 9:16 Live Puppet Stage & Record Action */}
             <div className="space-y-2.5 md:col-span-6">
-              {/* Sync & Presence Strip */}
               {session ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-black bg-zinc-900 px-3 py-2 text-white">
                   <div className="flex flex-wrap items-center gap-1.5">
@@ -1138,13 +1104,40 @@ export function HardRCamStudioClient({
                 </div>
               ) : null}
 
-              {/* 9:16 Puppet Canvas */}
+              {/* 9:16 Puppet Canvas + In-Viewport Self-Cam PiP (prevents iOS Safari freeze!) */}
               <div className="relative flex justify-center overflow-hidden rounded-3xl border-4 border-black bg-zinc-900 p-2 shadow-[6px_6px_0px_#000]">
                 <canvas
                   ref={canvasRef}
                   aria-label={`HardRCam live puppet stage for ${rig.displayName}`}
                   className="max-h-[58dvh] w-auto rounded-2xl border-2 border-black object-contain"
                 />
+
+                {/* Visible in-viewport Self-Cam PiP so iOS Safari never throttles frames */}
+                <div
+                  className={`absolute right-3.5 bottom-3.5 overflow-hidden rounded-xl border-2 border-black bg-black shadow-[2px_2px_0px_#000] transition-all ${
+                    camActive ? 'block' : 'hidden'
+                  } ${miniPip ? 'h-12 w-10 opacity-30' : 'h-24 w-20 opacity-95'}`}
+                >
+                  <video
+                    ref={videoRef}
+                    playsInline
+                    muted
+                    autoPlay
+                    className="h-full w-full -scale-x-100 object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setMiniPip((v) => !v)}
+                    aria-label={miniPip ? 'Show self cam PiP' : 'Minimize self cam PiP'}
+                    className="absolute top-0.5 right-0.5 cursor-pointer rounded bg-black/70 p-0.5 text-white"
+                  >
+                    {miniPip ? (
+                      <Eye className="h-2.5 w-2.5" aria-hidden="true" />
+                    ) : (
+                      <EyeOff className="h-2.5 w-2.5" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
 
                 {/* Tracking & Mic Indicator */}
                 {camActive ? (
@@ -1194,7 +1187,7 @@ export function HardRCamStudioClient({
                 {!camActive ? (
                   <div className="absolute inset-x-4 bottom-4 flex flex-col items-center gap-2 rounded-2xl border-3 border-black bg-zinc-950/90 p-3 text-center">
                     <p className="text-xs font-black uppercase text-amber-300">
-                      Face &amp; Mic Stay Local on Your Phone Until Take Ends
+                      Face &amp; Mic Stay Local Until You Finish a Take
                     </p>
                     <button
                       type="button"
@@ -1259,12 +1252,12 @@ export function HardRCamStudioClient({
                     className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl border-3 border-black bg-red-600 px-4 text-xs font-black uppercase text-white shadow-[4px_4px_0px_#000] hover:bg-red-500 disabled:opacity-50"
                   >
                     <Video className="h-4 w-4" aria-hidden="true" />
-                    Record Social Clip
+                    Record Clip (Auto-Saves)
                   </button>
                 )}
               </div>
 
-              {/* Upload Status & Instant Save Actions */}
+              {/* Upload Status & Error */}
               {uploadStatus ? (
                 <div className="flex items-center gap-2 rounded-xl border-2 border-black bg-emerald-200 px-3 py-2 text-xs font-black text-emerald-950">
                   <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -1272,25 +1265,50 @@ export function HardRCamStudioClient({
                 </div>
               ) : null}
 
+              {uploadError ? (
+                <div className="rounded-xl border-2 border-red-800 bg-red-100 px-3 py-2 text-xs font-black text-red-900">
+                  {uploadError}
+                </div>
+              ) : null}
+
+              {/* Inline Recorded Clip Playback + Save / Upload */}
               {lastTake ? (
-                <div className="flex flex-wrap gap-2 rounded-2xl border-2 border-black bg-white p-2.5">
-                  <button
-                    type="button"
-                    onClick={() => void handleSaveClipToPhone()}
-                    className="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-amber-300 px-3 text-xs font-black uppercase hover:bg-amber-200"
-                  >
-                    <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Save 9:16 Clip to Phone
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDownloadMotion}
-                    className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-sky-200 px-3 text-xs font-black uppercase hover:bg-sky-300"
-                  >
-                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                    Motion JSON
-                  </button>
-                  {session && !autoUpload ? (
+                <div className="space-y-2 rounded-2xl border-3 border-black bg-white p-3 shadow-[4px_4px_0px_#000]">
+                  <p className="text-[11px] font-black uppercase text-zinc-700">
+                    Recorded Clip Preview (Take #{lastTake.motionTrack.takeNumber} •{' '}
+                    {(lastTake.motionTrack.durationMs / 1000).toFixed(1)}s)
+                  </p>
+                  {lastTake.previewUrl ? (
+                    <video
+                      controls
+                      playsInline
+                      src={lastTake.previewUrl}
+                      className="max-h-56 w-full rounded-xl border-2 border-black bg-black object-contain"
+                    />
+                  ) : (
+                    <p className="text-xs font-bold text-red-700">
+                      Video stream produced 0 bytes — try holding record for at least 1 second.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={!lastTake.videoBlob}
+                      onClick={() => void handleSaveClipToPhone()}
+                      className="inline-flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-amber-300 px-3 text-xs font-black uppercase hover:bg-amber-200 disabled:opacity-50"
+                    >
+                      <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      Save 9:16 Clip to Phone
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadMotion}
+                      className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-sky-200 px-3 text-xs font-black uppercase hover:bg-sky-300"
+                    >
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Motion JSON
+                    </button>
                     <button
                       type="button"
                       disabled={uploading}
@@ -1298,9 +1316,9 @@ export function HardRCamStudioClient({
                       className="inline-flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-emerald-400 px-3 text-xs font-black uppercase hover:bg-emerald-300 disabled:opacity-50"
                     >
                       <CloudUpload className="h-3.5 w-3.5" aria-hidden="true" />
-                      Upload Take
+                      {uploading ? 'Uploading...' : 'Upload to Vault'}
                     </button>
-                  ) : null}
+                  </div>
                 </div>
               ) : null}
             </div>
@@ -1377,36 +1395,32 @@ export function HardRCamStudioClient({
                   Take &amp; Audio Options
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  {session ? (
-                    <label className="flex items-center gap-1.5 rounded-xl border-2 border-black bg-amber-50 px-2.5 py-1.5 text-xs font-black uppercase">
-                      Take #
-                      <input
-                        type="number"
-                        min={1}
-                        max={999}
-                        value={takeNumber}
-                        onChange={(e) =>
-                          setTakeNumber(Math.max(1, Number(e.target.value) || 1))
-                        }
-                        className="w-14 rounded border border-black bg-white px-1.5 py-0.5 text-center text-xs font-black"
-                      />
-                    </label>
-                  ) : null}
+                  <label className="flex items-center gap-1.5 rounded-xl border-2 border-black bg-amber-50 px-2.5 py-1.5 text-xs font-black uppercase">
+                    Take #
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      value={takeNumber}
+                      onChange={(e) =>
+                        setTakeNumber(Math.max(1, Number(e.target.value) || 1))
+                      }
+                      className="w-14 rounded border border-black bg-white px-1.5 py-0.5 text-center text-xs font-black"
+                    />
+                  </label>
 
-                  {session ? (
-                    <button
-                      type="button"
-                      onClick={() => setAutoUpload((v) => !v)}
-                      aria-pressed={autoUpload}
-                      className={`cursor-pointer rounded-xl border-2 border-black px-3 py-1.5 text-xs font-black uppercase ${
-                        autoUpload
-                          ? 'bg-emerald-300 text-black'
-                          : 'bg-zinc-100 text-zinc-700'
-                      }`}
-                    >
-                      Auto-Upload: {autoUpload ? 'ON' : 'OFF'}
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => setAutoUpload((v) => !v)}
+                    aria-pressed={autoUpload}
+                    className={`cursor-pointer rounded-xl border-2 border-black px-3 py-1.5 text-xs font-black uppercase ${
+                      autoUpload
+                        ? 'bg-emerald-300 text-black'
+                        : 'bg-zinc-100 text-zinc-700'
+                    }`}
+                  >
+                    Auto-Upload: {autoUpload ? 'ON' : 'OFF'}
+                  </button>
 
                   <button
                     type="button"

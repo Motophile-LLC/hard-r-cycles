@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { requireStudioCastAuth } from '@/features/hardrcam/studioAuth';
+import {
+  requireStudioCastAuth,
+  resolveOrCreateStudioSession,
+} from '@/features/hardrcam/studioAuth';
 import { parseStudioCharacterId } from '@/features/hardrcam/types';
 import { getSupabaseAdminClient } from '@/lib/supabaseAdmin';
 
@@ -49,13 +52,13 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { data: sessionRow, error: sessErr } = await adminDb
-    .from('studio_sessions')
-    .select('id, episode_slug, room_code')
-    .eq('id', sessionId)
-    .maybeSingle();
+  const sessionRow = await resolveOrCreateStudioSession(
+    adminDb,
+    sessionId,
+    auth.userId,
+  );
 
-  if (sessErr || !sessionRow) {
+  if (!sessionRow) {
     return NextResponse.json(
       { error: 'Studio session not found.' },
       { status: 404 },
@@ -119,6 +122,7 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
+    sessionId: sessionRow.id,
     motion: {
       path: motionRes.data.path,
       token: motionRes.data.token,

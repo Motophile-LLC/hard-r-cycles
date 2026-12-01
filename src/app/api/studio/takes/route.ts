@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import {
   isStudioMigrationMissing,
   requireStudioCastAuth,
+  resolveOrCreateStudioSession,
 } from '@/features/hardrcam/studioAuth';
 import { parseStudioCharacterId } from '@/features/hardrcam/types';
 import { getSupabaseAdminClient } from '@/lib/supabaseAdmin';
@@ -114,16 +115,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 });
   }
 
-  const sessionId = (body.sessionId ?? '').trim();
+  const rawSessionId = (body.sessionId ?? '').trim();
   const characterId = parseStudioCharacterId(body.characterId);
   const motionStoragePath = (body.motionStoragePath ?? '').trim();
 
-  if (!sessionId || !characterId || !motionStoragePath) {
+  if (!rawSessionId || !characterId || !motionStoragePath) {
     return NextResponse.json(
       { error: 'sessionId, characterId, and motionStoragePath are required.' },
       { status: 400 },
     );
   }
+
+  const resolvedSession = await resolveOrCreateStudioSession(
+    adminDb,
+    rawSessionId,
+    auth.userId,
+  );
+  if (!resolvedSession) {
+    return NextResponse.json(
+      { error: 'Studio session not found.' },
+      { status: 404 },
+    );
+  }
+  const sessionId = resolvedSession.id;
 
   const expectedPrefix = `${sessionId}/`;
   if (!motionStoragePath.startsWith(expectedPrefix)) {

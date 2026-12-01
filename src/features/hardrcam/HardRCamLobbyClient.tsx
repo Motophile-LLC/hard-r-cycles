@@ -720,7 +720,15 @@ export function HardRCamLobbyClient() {
                                     {deltaMs}ms
                                   </p>
 
-                                  {take.audioUrl ? (
+                                  {take.videoUrl ? (
+                                    <video
+                                      controls
+                                      playsInline
+                                      preload="metadata"
+                                      src={take.videoUrl}
+                                      className="mt-2 max-h-44 w-full rounded-lg border border-black bg-black object-contain"
+                                    />
+                                  ) : take.audioUrl ? (
                                     <audio
                                       controls
                                       preload="none"

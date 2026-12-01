@@ -127,3 +127,53 @@ export async function requireStudioCastAuth(
     defaultCharacter: dbCastChar ?? (isAdmin ? 'dick' : 'v'),
   };
 }
+
+export async function resolveOrCreateStudioSession(
+  adminDb: NonNullable<ReturnType<typeof getSupabaseAdminClient>>,
+  rawSessionId: string,
+  userId: string,
+): Promise<{ id: string; episode_slug: string; room_code: string } | null> {
+  const trimmed = rawSessionId.trim();
+  if (!trimmed) return null;
+
+  if (trimmed === 'solo') {
+    const { data: existing } = await adminDb
+      .from('studio_sessions')
+      .select('id, episode_slug, room_code')
+      .eq('room_code', 'SOLO-VAULT')
+      .maybeSingle();
+
+    if (existing) {
+      return existing as { id: string; episode_slug: string; room_code: string };
+    }
+
+    const { data: created } = await adminDb
+      .from('studio_sessions')
+      .insert({
+        room_code: 'SOLO-VAULT',
+        episode_slug: 'Solo_Social',
+        title: 'Solo HardRCam Clips',
+        backdrop_id: 'service_bay',
+        status: 'ready',
+        created_by: userId,
+      })
+      .select('id, episode_slug, room_code')
+      .single();
+
+    return (
+      (created as { id: string; episode_slug: string; room_code: string } | null) ??
+      null
+    );
+  }
+
+  const { data: sessionRow } = await adminDb
+    .from('studio_sessions')
+    .select('id, episode_slug, room_code')
+    .eq('id', trimmed)
+    .maybeSingle();
+
+  return (
+    (sessionRow as { id: string; episode_slug: string; room_code: string } | null) ??
+    null
+  );
+}

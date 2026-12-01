@@ -5,6 +5,8 @@ import {
   STUDIO_BACKDROPS,
   STUDIO_CHARACTER_RIGS,
   type StudioCharacterId,
+  type StudioEyeAnchor,
+  type StudioMouthAnchor,
   type VisemeCode,
 } from './types';
 
@@ -16,10 +18,11 @@ export interface HardRCamFrameInput {
   jawOpen: number;
   blinkL: number;
   blinkR: number;
+  browUp?: number;
+  browDown?: number;
   headRoll: number;
   headYaw: number;
   showWatermark: boolean;
-  recLabel?: string;
 }
 
 const FONT_FAMILY =
@@ -43,134 +46,234 @@ function drawCoverImage(
   ctx.drawImage(img, boxX + (boxW - dw) / 2, boxY + (boxH - dh) / 2, dw, dh);
 }
 
-function drawMouthOverlay(
+export function drawMouthOverlay(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
   mw: number,
   mh: number,
   viseme: VisemeCode,
-  skinPatchHex: string,
-  mouthShadowHex: string,
+  jawOpen: number,
+  opts: {
+    tiltRad?: number;
+    mouthPatchHex: string;
+    mouthShadowHex: string;
+    lipColorHex?: string;
+    hasBeard?: boolean;
+  },
 ): void {
-  // 1. Clean skin/beard patch covering the static portrait mouth when actively animating
-  if (viseme !== 'X') {
-    ctx.save();
-    ctx.fillStyle = skinPatchHex;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, mw * 0.56, mh * 0.62, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Subtle lower lip shadow
-    ctx.fillStyle = mouthShadowHex;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + mh * 0.34, mw * 0.24, mh * 0.14, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // If resting ('X'), keep the artist's hand-drawn resting mouth untouched for crispest look
+  // Keep original hand-drawn closed mouth crisp at rest ('X')
   if (viseme === 'X') return;
 
-  const inkWidth = Math.max(3, mw * 0.065);
   ctx.save();
+  ctx.translate(cx, cy);
+  if (opts.tiltRad) {
+    ctx.rotate(opts.tiltRad);
+  }
+
+  // Tight cover patch masking ONLY the artist's resting lips (not nose or mustache)
+  ctx.fillStyle = opts.mouthPatchHex;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, mw * 0.56, mh * 0.56, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (opts.hasBeard) {
+    // Subtle beard texture strokes so patch blends naturally into Dick's beard
+    ctx.strokeStyle = opts.mouthShadowHex;
+    ctx.lineWidth = Math.max(1.5, mw * 0.025);
+    for (const dx of [-0.3, -0.1, 0.1, 0.3]) {
+      ctx.beginPath();
+      ctx.moveTo(mw * dx, mh * 0.18);
+      ctx.lineTo(mw * dx * 1.05, mh * 0.45);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = opts.mouthShadowHex;
+    ctx.beginPath();
+    ctx.ellipse(0, mh * 0.36, mw * 0.22, mh * 0.11, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const inkWidth = Math.max(2.6, mw * 0.06);
   ctx.lineWidth = inkWidth;
   ctx.strokeStyle = '#09090b';
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
   if (viseme === 'A') {
-    // Pressed closed mouth (M / B / P)
+    if (opts.lipColorHex) {
+      ctx.fillStyle = opts.lipColorHex;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, mw * 0.36, mh * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.beginPath();
-    ctx.moveTo(cx - mw * 0.4, cy);
-    ctx.quadraticCurveTo(cx, cy + mh * 0.14, cx + mw * 0.4, cy - mh * 0.03);
+    ctx.moveTo(-mw * 0.36, 0);
+    ctx.quadraticCurveTo(0, mh * 0.11, mw * 0.36, -mh * 0.02);
     ctx.stroke();
     ctx.restore();
     return;
   }
 
   if (viseme === 'F') {
-    // Upper teeth biting lower lip (F / V)
-    ctx.fillStyle = '#fef3c7';
+    ctx.fillStyle = '#fefce8';
     ctx.beginPath();
-    ctx.roundRect(cx - mw * 0.34, cy - mh * 0.22, mw * 0.68, mh * 0.3, 4);
+    ctx.roundRect(-mw * 0.3, -mh * 0.2, mw * 0.6, mh * 0.26, 3);
     ctx.fill();
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(cx - mw * 0.38, cy + mh * 0.08);
-    ctx.quadraticCurveTo(cx, cy + mh * 0.28, cx + mw * 0.38, cy + mh * 0.08);
+    ctx.moveTo(-mw * 0.34, mh * 0.08);
+    ctx.quadraticCurveTo(0, mh * 0.24, mw * 0.34, mh * 0.08);
     ctx.stroke();
     ctx.restore();
     return;
   }
 
   if (viseme === 'E') {
-    // Rounded O / OO / W shape
-    const rx = mw * 0.25;
-    const ry = mh * 0.42;
-    ctx.fillStyle = '#2a0909';
+    const rx = mw * 0.22;
+    const ry = mh * 0.36;
+    if (opts.lipColorHex) {
+      ctx.fillStyle = opts.lipColorHex;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 1.25, ry * 1.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#240808';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + mh * 0.05, rx, ry, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, mh * 0.03, rx, ry, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#dc6b6b';
+    ctx.fillStyle = '#c85a62';
     ctx.beginPath();
-    ctx.ellipse(cx, cy + mh * 0.24, rx * 0.55, ry * 0.32, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, mh * 0.2, rx * 0.52, ry * 0.3, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     return;
   }
 
-  // Open mouth shapes: B (narrow teeth), C (mid open), D (wide open)
-  const openScale = viseme === 'D' ? 0.58 : viseme === 'C' ? 0.38 : 0.22;
-  const openW = mw * (viseme === 'B' ? 0.46 : 0.42);
+  // Smooth open mouth shapes: B (narrow smile/teeth), C (mid open), D (wide open)
+  const jawBlend = Math.min(1, Math.max(0, jawOpen));
+  const baseScale = viseme === 'D' ? 0.56 : viseme === 'C' ? 0.38 : 0.22;
+  const openScale = Math.max(baseScale, 0.2 + jawBlend * 0.44);
+  const openW = mw * (viseme === 'B' ? 0.42 : 0.38);
   const openH = mh * openScale;
 
+  if (opts.lipColorHex) {
+    ctx.fillStyle = opts.lipColorHex;
+    ctx.beginPath();
+    ctx.ellipse(0, mh * 0.06, openW * 1.15, openH * 1.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   ctx.beginPath();
-  ctx.moveTo(cx - openW, cy - openH * 0.35);
-  ctx.quadraticCurveTo(cx, cy - openH * 0.55, cx + openW, cy - openH * 0.35);
-  ctx.quadraticCurveTo(cx + openW * 0.85, cy + openH, cx, cy + openH * 1.05);
-  ctx.quadraticCurveTo(cx - openW * 0.85, cy + openH, cx - openW, cy - openH * 0.35);
+  ctx.moveTo(-openW, -openH * 0.32);
+  ctx.quadraticCurveTo(0, -openH * 0.52, openW, -openH * 0.32);
+  ctx.quadraticCurveTo(openW * 0.82, openH * 0.92, 0, openH * 0.98);
+  ctx.quadraticCurveTo(-openW * 0.82, openH * 0.92, -openW, -openH * 0.32);
   ctx.closePath();
 
-  ctx.fillStyle = '#2a0909';
+  ctx.fillStyle = '#240808';
   ctx.fill();
 
-  // Clip interior teeth & tongue cleanly
   ctx.save();
   ctx.clip();
 
   // Upper teeth bar
   ctx.fillStyle = '#fefce8';
   ctx.fillRect(
-    cx - openW,
-    cy - openH * 0.55,
+    -openW,
+    -openH * 0.52,
     openW * 2,
-    Math.max(4, openH * (viseme === 'B' ? 0.65 : 0.42)),
+    Math.max(3, openH * (viseme === 'B' ? 0.62 : 0.38)),
   );
+
+  // Subtle lower teeth tip on D
+  if (viseme === 'D') {
+    ctx.fillStyle = '#f5f0dc';
+    ctx.fillRect(-openW * 0.6, openH * 0.72, openW * 1.2, openH * 0.26);
+  }
 
   // Tongue on C / D
   if (viseme === 'C' || viseme === 'D') {
-    ctx.fillStyle = '#e06c75';
+    ctx.fillStyle = '#c85a62';
     ctx.beginPath();
-    ctx.ellipse(
-      cx,
-      cy + openH * 0.78,
-      openW * 0.62,
-      openH * 0.42,
-      0,
-      0,
-      Math.PI * 2,
-    );
+    ctx.ellipse(0, openH * 0.68, openW * 0.58, openH * 0.38, 0, 0, Math.PI * 2);
     ctx.fill();
   }
   ctx.restore();
 
-  // Outer crisp comic ink stroke
   ctx.stroke();
   ctx.restore();
+}
+
+export function drawEyeOverlay(
+  ctx: CanvasRenderingContext2D,
+  eye: StudioEyeAnchor,
+  drawX: number,
+  drawY: number,
+  targetW: number,
+  targetH: number,
+  blinkAmount: number,
+  browUp: number,
+  browDown: number,
+  eyelidSkinHex: string,
+): void {
+  const ex = drawX + targetW * eye.x;
+  const ey = drawY + targetH * eye.y;
+  const rx = targetW * eye.rx;
+  const ry = targetH * eye.ry;
+  const inkW = Math.max(2.2, rx * 0.22);
+
+  // Progressive eyelid drop from top of eye socket
+  if (blinkAmount > 0.08) {
+    const closeFrac = Math.min(1, Math.max(0, blinkAmount));
+    ctx.save();
+    ctx.translate(ex, ey);
+    if (eye.angle) ctx.rotate(eye.angle);
+
+    // Clip to eye region and pull skin-toned upper eyelid down
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 1.08, ry * 1.12, 0, 0, Math.PI * 2);
+    ctx.clip();
+
+    const lidBottom = -ry * 1.05 + closeFrac * (ry * 2.15);
+    ctx.fillStyle = eyelidSkinHex;
+    ctx.fillRect(-rx * 1.2, -ry * 1.3, rx * 2.4, lidBottom + ry * 1.3);
+
+    // Thick cartoon eyelid crease / lash line
+    ctx.strokeStyle = '#09090b';
+    ctx.lineWidth = inkW;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-rx * 1.02, lidBottom - ry * 0.12);
+    ctx.quadraticCurveTo(
+      0,
+      closeFrac > 0.75 ? lidBottom + ry * 0.22 : lidBottom,
+      rx * 1.02,
+      lidBottom - ry * 0.12,
+    );
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Subtle expressive brow lift / furrow shadow line
+  if (browUp > 0.35 || browDown > 0.35) {
+    const browShift = browDown > browUp ? ry * 0.5 : -ry * 0.45;
+    ctx.save();
+    ctx.translate(ex, ey - ry * 1.65 + browShift);
+    if (eye.angle) ctx.rotate(eye.angle + (browDown > browUp ? 0.12 : -0.06));
+    ctx.strokeStyle = '#09090b';
+    ctx.lineWidth = Math.max(2, inkW * 0.85);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-rx * 0.85, 0);
+    ctx.quadraticCurveTo(0, browUp > browDown ? -ry * 0.35 : ry * 0.2, rx * 0.85, 0);
+    ctx.stroke();
+    ctx.restore();
+  }
 }
 
 export function drawHardRCamFrame(
@@ -206,7 +309,7 @@ export function drawHardRCamFrame(
     const sw = portraitImg.naturalWidth || portraitImg.width || 214;
     const sh = portraitImg.naturalHeight || portraitImg.height || 256;
 
-    const targetH = height * 0.74;
+    const targetH = height * 0.72 * (mood.headScale || 1);
     const targetW = targetH * (sw / sh);
 
     const swayX = input.headYaw * width * 0.08;
@@ -230,49 +333,45 @@ export function drawHardRCamFrame(
 
     ctx.drawImage(portraitImg, drawX, drawY, targetW, targetH);
 
-    // 3. Animated 2D Comic Viseme Mouth
-    const mx = drawX + targetW * rig.mouthAnchor.x;
-    const my = drawY + targetH * rig.mouthAnchor.y;
-    const mw = targetW * rig.mouthAnchor.w;
-    const mh = targetH * rig.mouthAnchor.h;
-    drawMouthOverlay(
-      ctx,
-      mx,
-      my,
-      mw,
-      mh,
-      input.viseme,
-      rig.skinPatchHex,
-      rig.mouthShadowHex,
-    );
+    // 3. Per-Mood Pixel-Calibrated Animated 2D Comic Mouth
+    if (!mood.skipMouthAnim) {
+      const ma: StudioMouthAnchor = mood.mouthAnchor;
+      const mx = drawX + targetW * ma.x;
+      const my = drawY + targetH * ma.y;
+      const mw = targetW * ma.w;
+      const mh = targetH * ma.h;
+      drawMouthOverlay(ctx, mx, my, mw, mh, input.viseme, input.jawOpen, {
+        tiltRad: ma.tiltRad,
+        mouthPatchHex: rig.mouthPatchHex,
+        mouthShadowHex: rig.mouthShadowHex,
+        lipColorHex: rig.lipColorHex,
+        hasBeard: rig.hasBeard,
+      });
+    }
 
-    // 4. Blinking Eyelids (skipped for sunglasses characters)
-    if (!rig.skipEyeBlink && rig.eyeAnchors.length >= 2) {
+    // 4. Per-Mood Pixel-Calibrated Progressive Eyelids & Brows
+    if (!rig.skipEyeBlink && mood.eyeAnchors.length >= 2) {
       const blinkStates = [input.blinkL, input.blinkR];
-      rig.eyeAnchors.forEach((eye, idx) => {
-        if ((blinkStates[idx] ?? 0) > 0.45) {
-          const ex = drawX + targetW * eye.x;
-          const ey = drawY + targetH * eye.y;
-          const ew = targetW * eye.w;
-          ctx.fillStyle = rig.skinPatchHex;
-          ctx.beginPath();
-          ctx.ellipse(ex, ey, ew * 0.56, ew * 0.3, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          ctx.strokeStyle = '#09090b';
-          ctx.lineWidth = Math.max(3, ew * 0.14);
-          ctx.beginPath();
-          ctx.moveTo(ex - ew * 0.5, ey);
-          ctx.quadraticCurveTo(ex, ey + ew * 0.22, ex + ew * 0.5, ey);
-          ctx.stroke();
-        }
+      mood.eyeAnchors.forEach((eye, idx) => {
+        drawEyeOverlay(
+          ctx,
+          eye,
+          drawX,
+          drawY,
+          targetW,
+          targetH,
+          blinkStates[idx] ?? 0,
+          input.browUp ?? 0,
+          input.browDown ?? 0,
+          rig.eyelidSkinHex,
+        );
       });
     }
 
     ctx.restore();
   }
 
-  // 5. Optional Social Watermark Overlay (toggle OFF for clean raw episode takes)
+  // 5. Optional Social Watermark Overlay
   if (input.showWatermark) {
     const pad = Math.round(width * 0.032);
     const barH = Math.round(height * 0.056);
