@@ -14,8 +14,6 @@ import {
   Share2,
   Sparkles,
   ThumbsUp,
-  Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import Image from 'next/image';
@@ -31,9 +29,12 @@ import { SsoSignInButtons } from '@/components/auth/SsoSignInButtons';
 import { trackShopEvent } from '@/lib/analytics';
 import { useShopStore } from '@/store/useShopStore';
 import type { UserProfile } from '@/types/shop';
+import { ArSelfieCameraBooth } from './ArSelfieCameraBooth';
 import { captureShop3DSnapshot } from './canvasCaptureBridge';
 import {
+  AR_BIKE_PROPS,
   buildSelfieShareCaption,
+  DEFAULT_AR_SCENE_CONFIG,
   evaluateAllSelfieGates,
   SELFIE_BACKDROPS,
   SELFIE_CHARACTER_META,
@@ -41,11 +42,13 @@ import {
 } from './gates';
 import {
   downloadSelfieAsset,
-  renderSelfieComposerAsset,
   shareSelfieAsset,
   type RenderedSelfieAsset,
 } from './selfieCanvasRenderer';
 import type {
+  ArCharacterDepth,
+  ArCharacterSide,
+  ArSceneConfig,
   CharacterSelfieEntry,
   SelfieAspect,
   SelfieBackdropId,
@@ -54,10 +57,6 @@ import type {
   SelfiesApiResponse,
   SelfieSocialPlatform,
 } from './types';
-
-interface RenderedPreview extends RenderedSelfieAsset {
-  renderKey: string;
-}
 
 function formatCountdown(iso: string): string {
   const diff = Date.parse(iso) - Date.now();
@@ -80,7 +79,6 @@ export function SelfieContestModal() {
   const isOpen = openDrawer === 'SELFIE_CONTEST';
   const dialogRef = useRef<HTMLDialogElement>(null);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const riderObjectUrlRef = useRef<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<'booth' | 'gallery'>('booth');
   const [selectedCharacter, setSelectedCharacter] =
@@ -89,9 +87,11 @@ export function SelfieContestModal() {
     SELFIE_CHARACTER_META.scooter.poses[0].id,
   );
   const [aspect, setAspect] = useState<SelfieAspect>('square');
-  const [backdrop, setBackdrop] = useState<SelfieBackdropId>('live_3d');
+  const [backdrop, setBackdrop] = useState<SelfieBackdropId>('service_bay');
   const [liveSnapshot, setLiveSnapshot] = useState<string | null>(null);
-  const [riderPhotoUrl, setRiderPhotoUrl] = useState<string | null>(null);
+  const [arConfig, setArConfig] = useState<ArSceneConfig>(
+    DEFAULT_AR_SCENE_CONFIG,
+  );
   const [caption, setCaption] = useState<string>(
     SELFIE_CHARACTER_META.scooter.captionPresets[0],
   );
@@ -124,21 +124,13 @@ export function SelfieContestModal() {
   const [showVoterSsoPrompt, setShowVoterSsoPrompt] = useState(false);
 
   // Composer rendering & submission feedback
-  const [rendered, setRendered] = useState<RenderedPreview | null>(null);
-  const [renderError, setRenderError] = useState<string | null>(null);
+  const [activeAsset, setActiveAsset] = useState<RenderedSelfieAsset | null>(
+    null,
+  );
   const [actionBusy, setActionBusy] = useState(false);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [copiedCaption, setCopiedCaption] = useState(false);
-
-  // Clean up local uploaded object URL on unmount
-  useEffect(() => {
-    return () => {
-      if (riderObjectUrlRef.current) {
-        URL.revokeObjectURL(riderObjectUrlRef.current);
-      }
-    };
-  }, []);
 
   // Native <dialog> open/close sync
   useEffect(() => {
@@ -301,78 +293,9 @@ export function SelfieContestModal() {
         .trim()
     : 'Custom Sled';
 
-  const renderKey = isOpen
-    ? [
-        selectedCharacter,
-        poseId,
-        aspect,
-        backdrop,
-        liveSnapshot ? liveSnapshot.slice(-24) : 'nosnap',
-        riderPhotoUrl || 'nophoto',
-        riderDisplayName,
-        riderBikeLabel,
-        socialHandle,
-        caption,
-        effectiveIsVip ? 'vip' : 'std',
-      ].join('|')
-    : '';
-
-  // Async Canvas compose whenever unlocked booth settings change
-  useEffect(() => {
-    if (!isOpen || !renderKey || !activeGate.unlocked) return;
-    let cancelled = false;
-
-    renderSelfieComposerAsset({
-      character: selectedCharacter,
-      poseId,
-      aspect,
-      backdrop,
-      liveSnapshotDataUrl: liveSnapshot,
-      riderPhotoUrl,
-      riderAvatarUrl: userProfile?.avatar_url ?? null,
-      riderDisplayName,
-      riderBikeLabel,
-      socialHandle,
-      caption,
-      isVip: effectiveIsVip,
-    })
-      .then((asset) => {
-        if (cancelled) return;
-        setRenderError(null);
-        setRendered({ ...asset, renderKey });
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setRenderError(
-          err instanceof Error ? err.message : 'Unable to compose selfie PNG.',
-        );
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    isOpen,
-    renderKey,
-    activeGate.unlocked,
-    selectedCharacter,
-    poseId,
-    aspect,
-    backdrop,
-    liveSnapshot,
-    riderPhotoUrl,
-    userProfile?.avatar_url,
-    riderDisplayName,
-    riderBikeLabel,
-    socialHandle,
-    caption,
-    effectiveIsVip,
-  ]);
-
-  const activeAsset =
-    rendered && rendered.renderKey === renderKey ? rendered : null;
-  const isRendering =
-    isOpen && activeGate.unlocked && !activeAsset && !renderError;
+  const handleUpdateArConfig = useCallback((patch: Partial<ArSceneConfig>) => {
+    setArConfig((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   const existingEntryForChar = myEntries.find(
     (entry) =>
@@ -401,33 +324,6 @@ export function SelfieContestModal() {
         authAccessToken,
       );
     }
-  };
-
-  const handlePhotoUpload = (file: File | undefined) => {
-    if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-      setErrorNotice('Please upload a PNG, JPEG, or WebP photo.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setErrorNotice('Source photo must be under 10 MB.');
-      return;
-    }
-    if (riderObjectUrlRef.current) {
-      URL.revokeObjectURL(riderObjectUrlRef.current);
-    }
-    const url = URL.createObjectURL(file);
-    riderObjectUrlRef.current = url;
-    setRiderPhotoUrl(url);
-    setErrorNotice(null);
-  };
-
-  const handleClearRiderPhoto = () => {
-    if (riderObjectUrlRef.current) {
-      URL.revokeObjectURL(riderObjectUrlRef.current);
-      riderObjectUrlRef.current = null;
-    }
-    setRiderPhotoUrl(null);
   };
 
   const handleResnap3D = () => {
@@ -1038,40 +934,109 @@ export function SelfieContestModal() {
 
                     <div>
                       <span className="mb-1 block text-[11px] font-black uppercase text-zinc-700">
-                        Optional Rider Photo / Bike Pic
+                        AR Scene Framing ({charMeta.displayName} &amp; Bike)
                       </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label
-                          htmlFor="selfie-photo-upload"
-                          className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-amber-200 px-3 text-xs font-black uppercase hover:bg-amber-300"
-                        >
-                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>{riderPhotoUrl ? 'Swap Photo' : 'Upload Photo'}</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(['left', 'center', 'right'] as ArCharacterSide[]).map(
+                          (side) => (
+                            <button
+                              key={side}
+                              type="button"
+                              onClick={() =>
+                                handleUpdateArConfig({ characterSide: side })
+                              }
+                              aria-pressed={arConfig.characterSide === side}
+                              className={`cursor-pointer rounded-xl border-2 border-black px-2 py-1.5 text-[10px] font-black uppercase ${
+                                arConfig.characterSide === side
+                                  ? 'bg-amber-300 text-black shadow-[2px_2px_0px_#000]'
+                                  : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                              }`}
+                            >
+                              {side}
+                            </button>
+                          ),
+                        )}
+                      </div>
+
+                      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                        {(
+                          [
+                            ['behind_user', 'Behind You (AR)'],
+                            ['side_by_side', 'Side-by-Side'],
+                          ] as Array<[ArCharacterDepth, string]>
+                        ).map(([depth, label]) => (
+                          <button
+                            key={depth}
+                            type="button"
+                            onClick={() =>
+                              handleUpdateArConfig({ characterDepth: depth })
+                            }
+                            aria-pressed={arConfig.characterDepth === depth}
+                            className={`cursor-pointer rounded-xl border-2 border-black px-2 py-1.5 text-[10px] font-black uppercase ${
+                              arConfig.characterDepth === depth
+                                ? 'bg-emerald-300 text-black shadow-[2px_2px_0px_#000]'
+                                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                        {AR_BIKE_PROPS.map((bike) => (
+                          <button
+                            key={bike.id}
+                            type="button"
+                            onClick={() =>
+                              handleUpdateArConfig({ bikeProp: bike.id })
+                            }
+                            aria-pressed={arConfig.bikeProp === bike.id}
+                            className={`cursor-pointer rounded-xl border-2 border-black px-2 py-1.5 text-[10px] font-black uppercase ${
+                              arConfig.bikeProp === bike.id
+                                ? 'bg-zinc-900 text-amber-300'
+                                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                            }`}
+                          >
+                            {bike.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="mt-2 grid grid-cols-2 gap-2.5">
+                        <label className="block text-[10px] font-black uppercase text-zinc-700">
+                          {charMeta.displayName} Size ({Math.round(arConfig.characterScale * 100)}%)
                           <input
-                            id="selfie-photo-upload"
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            className="sr-only"
-                            onChange={(e) => {
-                              handlePhotoUpload(e.target.files?.[0]);
-                            }}
+                            type="range"
+                            min={0.65}
+                            max={1.35}
+                            step={0.05}
+                            value={arConfig.characterScale}
+                            onChange={(e) =>
+                              handleUpdateArConfig({
+                                characterScale: Number(e.target.value),
+                              })
+                            }
+                            className="mt-1 w-full accent-black"
                           />
                         </label>
-                        {riderPhotoUrl ? (
-                          <button
-                            type="button"
-                            onClick={handleClearRiderPhoto}
-                            aria-label="Remove uploaded rider photo"
-                            className="flex min-h-10 cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-red-100 px-3 text-xs font-black uppercase text-red-900 hover:bg-red-200"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            Clear
-                          </button>
-                        ) : null}
+                        <label className="block text-[10px] font-black uppercase text-zinc-700">
+                          Your Size ({Math.round(arConfig.userScale * 100)}%)
+                          <input
+                            type="range"
+                            min={0.65}
+                            max={1.35}
+                            step={0.05}
+                            value={arConfig.userScale}
+                            onChange={(e) =>
+                              handleUpdateArConfig({
+                                userScale: Number(e.target.value),
+                              })
+                            }
+                            className="mt-1 w-full accent-black"
+                          />
+                        </label>
                       </div>
-                      <p className="mt-1 text-[10px] font-bold text-zinc-500">
-                        Skip photo upload anytime to display your Rider Pass &amp; Garage Bike card.
-                      </p>
                     </div>
 
                     <div>
@@ -1134,34 +1099,29 @@ export function SelfieContestModal() {
                       </button>
                     </div>
                     <span className="text-[11px] font-black uppercase text-zinc-600">
-                      $0 Local Canvas Studio
+                      $0 On-Device AR Cartoon Cam
                     </span>
                   </div>
 
-                  <div className="flex min-h-[260px] items-center justify-center rounded-2xl border-3 border-black bg-zinc-900 p-3 shadow-[4px_4px_0px_#000]">
-                    {isRendering ? (
-                      <div className="flex flex-col items-center gap-2 text-amber-300">
-                        <div className="h-7 w-7 animate-spin rounded-full border-4 border-amber-300 border-t-transparent" />
-                        <p className="text-xs font-black uppercase">
-                          Inking 2D Shop Selfie...
-                        </p>
-                      </div>
-                    ) : renderError ? (
-                      <p className="text-xs font-bold text-red-400">
-                        {renderError}
-                      </p>
-                    ) : activeAsset ? (
-                      // Dynamic data URL PNG from HTML5 Canvas
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={activeAsset.previewDataUrl}
-                        alt={`Selfie preview with ${charMeta.displayName}`}
-                        className={`rounded-xl border-2 border-black object-contain ${
-                          aspect === 'story' ? 'max-h-[44dvh]' : 'max-h-[38dvh]'
-                        }`}
-                      />
-                    ) : null}
-                  </div>
+                  <ArSelfieCameraBooth
+                    isActive={
+                      isOpen && activeTab === 'booth' && activeGate.unlocked
+                    }
+                    character={selectedCharacter}
+                    poseId={poseId}
+                    aspect={aspect}
+                    backdrop={backdrop}
+                    liveSnapshotDataUrl={liveSnapshot}
+                    arConfig={arConfig}
+                    riderDisplayName={riderDisplayName}
+                    riderBikeLabel={riderBikeLabel}
+                    socialHandle={socialHandle}
+                    caption={caption}
+                    isVip={effectiveIsVip}
+                    onUpdateArConfig={handleUpdateArConfig}
+                    onAssetReady={setActiveAsset}
+                    onCameraError={setErrorNotice}
+                  />
 
                   {/* Instant Personal Share / Download */}
                   <div className="flex flex-col gap-2 sm:flex-row">

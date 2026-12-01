@@ -76,8 +76,11 @@ export default function PrivacyPage() {
         </h2>
         <p>
           Entering or voting in the <strong>Selfie Contest Station</strong> requires
-          Google or Apple Single Sign-On. Submitted composite selfies are stored in our
-          public <code className="rounded bg-zinc-100 px-1 font-bold">selfies</code>{' '}
+          Google or Apple Single Sign-On. The live AR Cartoon Camera processes your
+          video and cutout 100% locally in your browser—raw camera feeds are never
+          uploaded to Hard R Cycles servers unless you choose to submit a finished
+          selfie. Submitted composite selfies are stored in our public{' '}
+          <code className="rounded bg-zinc-100 px-1 font-bold">selfies</code>{' '}
           Supabase Storage bucket and remain pending until approved by a Hard R Cycles
           administrator. Sharing your optional social media handle is voluntary and used
           only to credit your gallery card or winning channel shoutout.

@@ -18,9 +18,35 @@ export type SelfieSocialPlatform =
 
 export type SelfieBackdropId =
   | 'live_3d'
-  | 'showroom_wood'
   | 'service_bay'
+  | 'showroom_wood'
+  | 'exterior_shop'
+  | 'shop_stage'
   | 'neon_night';
+
+export type ArInkStyle = 'classic' | 'bold' | 'heavy';
+
+export type ArCharacterSide = 'right' | 'left' | 'center';
+
+export type ArCharacterDepth = 'behind_user' | 'side_by_side';
+
+export type ArBikePropId =
+  | 'none'
+  | 'club-dyna'
+  | 'track-bagger'
+  | 'bigwheel-bagger';
+
+export interface ArSceneConfig {
+  inkStyle: ArInkStyle;
+  cutoutEnabled: boolean;
+  mirrorCamera: boolean;
+  characterSide: ArCharacterSide;
+  characterDepth: ArCharacterDepth;
+  characterScale: number;
+  userScale: number;
+  userOffsetX: number;
+  bikeProp: ArBikePropId;
+}
 
 export interface SelfiePoseOption {
   id: string;

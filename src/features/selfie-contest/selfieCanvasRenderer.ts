@@ -1,10 +1,14 @@
 'use client';
 
 import {
+  AR_BIKE_PROPS,
   buildSelfieShareCaption,
+  DEFAULT_AR_SCENE_CONFIG,
+  SELFIE_BACKDROPS,
   SELFIE_CHARACTER_META,
 } from './gates';
 import type {
+  ArSceneConfig,
   SelfieAspect,
   SelfieBackdropId,
   SelfieCharacterId,
@@ -23,6 +27,24 @@ export interface SelfieComposerRenderInput {
   socialHandle?: string;
   caption?: string;
   isVip?: boolean;
+  arConfig?: ArSceneConfig;
+  arSubjectCanvas?: HTMLCanvasElement | null;
+}
+
+export interface ArStageDrawInput {
+  character: SelfieCharacterId;
+  poseId: string;
+  aspect: SelfieAspect;
+  backdrop: SelfieBackdropId;
+  arConfig: ArSceneConfig;
+  arSubjectCanvas?: HTMLCanvasElement | null;
+  liveSnapshotImg?: HTMLImageElement | null;
+  riderDisplayName: string;
+  riderBikeLabel?: string;
+  socialHandle?: string;
+  caption?: string;
+  isVip?: boolean;
+  showRiderPassBadge?: boolean;
 }
 
 export interface RenderedSelfieAsset {
@@ -39,7 +61,6 @@ interface CharacterFrameTheme {
   badgeBg: string;
   badgeText: string;
   bannerBg: string;
-  stripLabel: string;
 }
 
 const CHARACTER_THEMES: Record<SelfieCharacterId, CharacterFrameTheme> = {
@@ -49,7 +70,6 @@ const CHARACTER_THEMES: Record<SelfieCharacterId, CharacterFrameTheme> = {
     badgeBg: '#38bdf8',
     badgeText: '#09090b',
     bannerBg: '#0c4a6e',
-    stripLabel: 'APPRENTICE CAM • 10MM STILL MISSING',
   },
   v: {
     frameOuter: '#10b981',
@@ -57,7 +77,6 @@ const CHARACTER_THEMES: Record<SelfieCharacterId, CharacterFrameTheme> = {
     badgeBg: '#34d399',
     badgeText: '#09090b',
     bannerBg: '#064e3b',
-    stripLabel: "V'S EXCLUSIVE CIRCLE • VELVET ROPE",
   },
   dick: {
     frameOuter: '#dc2626',
@@ -65,7 +84,6 @@ const CHARACTER_THEMES: Record<SelfieCharacterId, CharacterFrameTheme> = {
     badgeBg: '#fbbf24',
     badgeText: '#09090b',
     bannerBg: '#18181b',
-    stripLabel: 'OWNER BOOTH • PAYING CUSTOMERS ONLY',
   },
 };
 
@@ -73,13 +91,43 @@ const FONT_FAMILY =
   'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const MAX_CONTEST_UPLOAD_BYTES = 2_800_000;
 
-function loadCanvasImage(
+interface CachedImageEntry {
+  status: 'loading' | 'loaded' | 'error';
+  img: HTMLImageElement | null;
+  promise: Promise<HTMLImageElement | null>;
+}
+
+const imageCache = new Map<string, CachedImageEntry>();
+
+export function getCachedCanvasImage(
+  src: string | null | undefined,
+): HTMLImageElement | null {
+  if (!src || typeof window === 'undefined') return null;
+  const existing = imageCache.get(src);
+  if (existing) {
+    return existing.status === 'loaded' ? existing.img : null;
+  }
+  void loadCanvasImage(src);
+  return null;
+}
+
+export function loadCanvasImage(
   src: string | null | undefined,
   timeoutMs = 5000,
 ): Promise<HTMLImageElement | null> {
   if (!src || typeof window === 'undefined') return Promise.resolve(null);
 
-  return new Promise((resolve) => {
+  const cached = imageCache.get(src);
+  if (cached) {
+    return cached.promise;
+  }
+
+  const entry: CachedImageEntry = {
+    status: 'loading',
+    img: null,
+    promise: Promise.resolve(null),
+  };
+  const promise = new Promise<HTMLImageElement | null>((resolve) => {
     const img = new Image();
     let settled = false;
 
@@ -87,6 +135,8 @@ function loadCanvasImage(
       if (settled) return;
       settled = true;
       window.clearTimeout(timer);
+      entry.status = result ? 'loaded' : 'error';
+      entry.img = result;
       resolve(result);
     };
 
@@ -98,6 +148,18 @@ function loadCanvasImage(
     img.onerror = () => finish(null);
     img.src = src;
   });
+
+  entry.promise = promise;
+  // Skip caching ephemeral blob/data URLs forever
+  if (!src.startsWith('blob:') && !src.startsWith('data:')) {
+    imageCache.set(src, entry);
+  }
+  return promise;
+}
+
+export async function preloadArAssets(urls: Array<string | null | undefined>): Promise<void> {
+  const unique = Array.from(new Set(urls.filter((u): u is string => Boolean(u))));
+  await Promise.all(unique.map((u) => loadCanvasImage(u)));
 }
 
 function drawRoundedRectPath(
@@ -136,7 +198,7 @@ function drawComicPanel(
     shadowOffset?: number;
   },
 ): void {
-  const shadow = opts.shadowOffset ?? 10;
+  const shadow = opts.shadowOffset ?? 6;
   if (shadow > 0) {
     ctx.fillStyle = '#000000';
     drawRoundedRectPath(
@@ -154,44 +216,52 @@ function drawComicPanel(
   drawRoundedRectPath(ctx, opts.x, opts.y, opts.w, opts.h, opts.r);
   ctx.fill();
 
-  ctx.lineWidth = opts.lineWidth ?? 6;
+  ctx.lineWidth = opts.lineWidth ?? 5;
   ctx.strokeStyle = opts.stroke ?? '#000000';
   ctx.stroke();
 }
 
-function drawCoverImage(
+function drawCoverSource(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  src: HTMLImageElement | HTMLCanvasElement,
   boxX: number,
   boxY: number,
   boxW: number,
   boxH: number,
 ): void {
-  const scale = Math.max(boxW / img.width, boxH / img.height);
-  const drawW = img.width * scale;
-  const drawH = img.height * scale;
+  const sw = src instanceof HTMLImageElement ? src.naturalWidth || src.width : src.width;
+  const sh = src instanceof HTMLImageElement ? src.naturalHeight || src.height : src.height;
+  if (sw <= 0 || sh <= 0) return;
+
+  const scale = Math.max(boxW / sw, boxH / sh);
+  const drawW = sw * scale;
+  const drawH = sh * scale;
   const drawX = boxX + (boxW - drawW) / 2;
   const drawY = boxY + (boxH - drawH) / 2;
-  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  ctx.drawImage(src, drawX, drawY, drawW, drawH);
 }
 
-function drawContainedImage(
+function drawContainedSource(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  src: HTMLImageElement | HTMLCanvasElement,
   boxX: number,
   boxY: number,
   boxW: number,
   boxH: number,
   alignBottom = false,
 ): void {
-  const scale = Math.min(boxW / img.width, boxH / img.height);
-  const drawW = img.width * scale;
-  const drawH = img.height * scale;
+  const sw = src instanceof HTMLImageElement ? src.naturalWidth || src.width : src.width;
+  const sh = src instanceof HTMLImageElement ? src.naturalHeight || src.height : src.height;
+  if (sw <= 0 || sh <= 0) return;
+
+  const scale = Math.min(boxW / sw, boxH / sh);
+  const drawW = sw * scale;
+  const drawH = sh * scale;
   const drawX = boxX + (boxW - drawW) / 2;
   const drawY = alignBottom
     ? boxY + (boxH - drawH)
     : boxY + (boxH - drawH) / 2;
-  ctx.drawImage(img, drawX, drawY, drawW, drawH);
+  ctx.drawImage(src, drawX, drawY, drawW, drawH);
 }
 
 function wrapLines(
@@ -215,177 +285,419 @@ function wrapLines(
     }
   }
   if (line) lines.push(line);
-  return lines.slice(0, 3);
+  return lines.slice(0, 2);
 }
 
-function drawBadgePill(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  label: string,
-  bg: string,
-  fg: string,
-  fontSize = 20,
-): number {
-  const text = label.toUpperCase();
-  ctx.font = `900 ${fontSize}px ${FONT_FAMILY}`;
-  const textW = ctx.measureText(text).width;
-  const padX = 16;
-  const h = fontSize + 18;
-  const w = Math.ceil(textW + padX * 2);
-
-  ctx.fillStyle = bg;
-  drawRoundedRectPath(ctx, x, y, w, h, 10);
-  ctx.fill();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#000000';
-  ctx.stroke();
-
-  ctx.fillStyle = fg;
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x + padX, y + h / 2 + 1);
-  return w;
-}
-
-function drawComicBackdrop(
+function drawProceduralBackdropFallback(
   ctx: CanvasRenderingContext2D,
   backdrop: SelfieBackdropId,
-  snapshotImg: HTMLImageElement | null,
   x: number,
   y: number,
   w: number,
   h: number,
 ): void {
-  ctx.save();
-  drawRoundedRectPath(ctx, x, y, w, h, 24);
-  ctx.clip();
-
-  if (backdrop === 'live_3d' && snapshotImg) {
-    drawCoverImage(ctx, snapshotImg, x, y, w, h);
-    // Subtle dark vignette for crisp foreground contrast
-    ctx.fillStyle = 'rgba(9, 9, 11, 0.18)';
-    ctx.fillRect(x, y, w, h);
-  } else if (backdrop === 'service_bay') {
-    // Cel-shaded industrial concrete garage + hazard floor stripe
-    ctx.fillStyle = '#334155';
-    ctx.fillRect(x, y, w, h * 0.62);
-    ctx.fillStyle = '#475569';
-    ctx.fillRect(x, y + h * 0.62, w, h * 0.38);
-
-    // Concrete wall blocks
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = 4;
-    for (let gy = y + 70; gy < y + h * 0.62; gy += 76) {
-      ctx.beginPath();
-      ctx.moveTo(x, gy);
-      ctx.lineTo(x + w, gy);
-      ctx.stroke();
-    }
-
-    // Roll-up steel door ribs on left
-    ctx.fillStyle = '#64748b';
-    ctx.fillRect(x + 48, y + 40, w * 0.42, h * 0.56);
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(x + 48, y + 40, w * 0.42, h * 0.56);
-    for (let ry = y + 84; ry < y + h * 0.6; ry += 42) {
-      ctx.beginPath();
-      ctx.moveTo(x + 48, ry);
-      ctx.lineTo(x + 48 + w * 0.42, ry);
-      ctx.stroke();
-    }
-
-    // Yellow/black safety stripe along floor edge
-    const stripeY = y + h * 0.62;
-    ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(x, stripeY - 12, w, 24);
-    ctx.fillStyle = '#09090b';
-    for (let sx = x - 40; sx < x + w + 40; sx += 56) {
-      ctx.beginPath();
-      ctx.moveTo(sx, stripeY - 12);
-      ctx.lineTo(sx + 26, stripeY - 12);
-      ctx.lineTo(sx + 10, stripeY + 12);
-      ctx.lineTo(sx - 16, stripeY + 12);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else if (backdrop === 'neon_night') {
+  if (backdrop === 'neon_night') {
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(x, y, w, h);
 
-    // Neon comic grid floor
     ctx.fillStyle = '#1e1b4b';
-    ctx.fillRect(x, y + h * 0.64, w, h * 0.36);
+    ctx.fillRect(x, y + h * 0.65, w, h * 0.35);
 
-    // Neon sign frame on back wall
     ctx.strokeStyle = '#ec4899';
-    ctx.lineWidth = 8;
-    drawRoundedRectPath(ctx, x + 70, y + 60, w - 140, 170, 20);
+    ctx.lineWidth = Math.max(4, w * 0.008);
+    drawRoundedRectPath(ctx, x + w * 0.1, y + h * 0.1, w * 0.8, h * 0.16, 16);
     ctx.stroke();
 
     ctx.strokeStyle = '#22d3ee';
-    ctx.lineWidth = 4;
-    drawRoundedRectPath(ctx, x + 84, y + 74, w - 168, 142, 14);
+    ctx.lineWidth = Math.max(2, w * 0.004);
+    drawRoundedRectPath(
+      ctx,
+      x + w * 0.115,
+      y + h * 0.115,
+      w * 0.77,
+      h * 0.13,
+      12,
+    );
     ctx.stroke();
 
     ctx.fillStyle = '#fde047';
-    ctx.font = `900 42px ${FONT_FAMILY}`;
+    ctx.font = `900 ${Math.round(w * 0.04)}px ${FONT_FAMILY}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('OPEN LATE • NO WHINING', x + w / 2, y + 145);
+    ctx.fillText('OPEN LATE • NO WHINING', x + w / 2, y + h * 0.18);
     ctx.textAlign = 'left';
-  } else {
-    // Showroom wood & olive wainscoting matching DealershipScene
-    ctx.fillStyle = '#d6d3d1';
-    ctx.fillRect(x, y, w, h * 0.36);
-    ctx.fillStyle = '#6e7463';
-    ctx.fillRect(x, y + h * 0.36, w, h * 0.28);
-    ctx.fillStyle = '#78350f';
-    ctx.fillRect(x, y + h * 0.64, w, h * 0.36);
-
-    // Wood plank lines
-    ctx.strokeStyle = '#451a03';
-    ctx.lineWidth = 4;
-    for (let py = y + h * 0.64; py < y + h; py += 52) {
-      ctx.beginPath();
-      ctx.moveTo(x, py);
-      ctx.lineTo(x + w, py);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#18181b';
-    ctx.fillRect(x, y + h * 0.63, w, 14);
-
-    // Framed shop plaques on back wall
-    ctx.fillStyle = '#18181b';
-    ctx.fillRect(x + 70, y + 58, 220, 118);
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 6;
-    ctx.strokeRect(x + 70, y + 58, 220, 118);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = `900 22px ${FONT_FAMILY}`;
-    ctx.textBaseline = 'middle';
-    ctx.fillText('CASH OR CARD', x + 94, y + 104);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 18px ${FONT_FAMILY}`;
-    ctx.fillText('NO REFUNDS', x + 94, y + 138);
+    return;
   }
 
-  // Subtle comic halftone dots
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.08)';
-  for (let gx = x + 22; gx < x + w; gx += 34) {
-    for (let gy = y + 22; gy < y + h; gy += 34) {
-      ctx.beginPath();
-      ctx.arc(gx, gy, 2.5, 0, Math.PI * 2);
-      ctx.fill();
+  // Cel-shaded industrial shop fallback while plate image finishes loading
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(x, y, w, h * 0.65);
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(x, y + h * 0.65, w, h * 0.35);
+
+  const stripeY = y + h * 0.65;
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(x, stripeY - 10, w, 20);
+  ctx.fillStyle = '#09090b';
+  for (let sx = x - 40; sx < x + w + 40; sx += 56) {
+    ctx.beginPath();
+    ctx.moveTo(sx, stripeY - 10);
+    ctx.lineTo(sx + 26, stripeY - 10);
+    ctx.lineTo(sx + 10, stripeY + 10);
+    ctx.lineTo(sx - 16, stripeY + 10);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+export function drawArSelfieStage(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  input: ArStageDrawInput,
+): void {
+  const isStory = input.aspect === 'story' || height > width * 1.15;
+  const charMeta = SELFIE_CHARACTER_META[input.character];
+  const poseObj =
+    charMeta.poses.find((p) => p.id === input.poseId) ?? charMeta.poses[0];
+  const theme = CHARACTER_THEMES[input.character];
+  const arCfg = input.arConfig ?? DEFAULT_AR_SCENE_CONFIG;
+
+  const backdropMeta = SELFIE_BACKDROPS.find((b) => b.id === input.backdrop);
+  const backdropPlateImg = backdropMeta?.imageUrl
+    ? getCachedCanvasImage(backdropMeta.imageUrl)
+    : null;
+  const spriteImg = getCachedCanvasImage(poseObj.spriteUrl);
+  const logoImg = getCachedCanvasImage('/brand/hard-r-cycles-logo.png');
+  const bikeMeta = AR_BIKE_PROPS.find((b) => b.id === arCfg.bikeProp);
+  const bikeImg = bikeMeta?.spriteUrl ? getCachedCanvasImage(bikeMeta.spriteUrl) : null;
+
+  // Outer comic frame (slim border so ~88% of canvas is pure AR scene)
+  const framePad = Math.round(width * 0.022);
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.lineWidth = Math.max(8, Math.round(width * 0.015));
+  ctx.strokeStyle = theme.frameOuter;
+  ctx.strokeRect(
+    framePad * 0.45,
+    framePad * 0.45,
+    width - framePad * 0.9,
+    height - framePad * 0.9,
+  );
+
+  const stageX = framePad;
+  const stageY = framePad;
+  const stageW = width - framePad * 2;
+  const footerH = Math.round(width * 0.068);
+  const stageH = height - framePad * 2 - footerH - Math.round(width * 0.012);
+
+  // Clip stage area
+  ctx.save();
+  drawRoundedRectPath(ctx, stageX, stageY, stageW, stageH, Math.round(width * 0.022));
+  ctx.clip();
+
+  // LAYER 1: Shop Backdrop (Illustrated 2D plates, live 3D snapshot, or neon fallback)
+  if (input.backdrop === 'live_3d' && input.liveSnapshotImg) {
+    drawCoverSource(ctx, input.liveSnapshotImg, stageX, stageY, stageW, stageH);
+  } else if (backdropPlateImg) {
+    drawCoverSource(ctx, backdropPlateImg, stageX, stageY, stageW, stageH);
+  } else {
+    drawProceduralBackdropFallback(ctx, input.backdrop, stageX, stageY, stageW, stageH);
+  }
+
+  // Subtle top/bottom vignette for crisp foreground contrast
+  const topGrad = ctx.createLinearGradient(0, stageY, 0, stageY + stageH * 0.25);
+  topGrad.addColorStop(0, 'rgba(9, 9, 11, 0.32)');
+  topGrad.addColorStop(1, 'rgba(9, 9, 11, 0)');
+  ctx.fillStyle = topGrad;
+  ctx.fillRect(stageX, stageY, stageW, stageH * 0.25);
+
+  const botGrad = ctx.createLinearGradient(0, stageY + stageH * 0.72, 0, stageY + stageH);
+  botGrad.addColorStop(0, 'rgba(9, 9, 11, 0)');
+  botGrad.addColorStop(1, 'rgba(9, 9, 11, 0.36)');
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(stageX, stageY + stageH * 0.72, stageW, stageH * 0.28);
+
+  // LAYER 2: Optional Bike Prop in Mid-ground
+  if (bikeImg) {
+    const bikeW = stageW * 0.68;
+    const bikeH = stageH * 0.44;
+    const bikeX =
+      arCfg.characterSide === 'left'
+        ? stageX + stageW * 0.3
+        : stageX + stageW * 0.02;
+    const bikeY = stageY + stageH - bikeH - stageH * 0.04;
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(
+      bikeX + bikeW * 0.5,
+      stageY + stageH - stageH * 0.045,
+      bikeW * 0.38,
+      stageH * 0.024,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+
+    drawContainedSource(ctx, bikeImg, bikeX, bikeY, bikeW, bikeH, true);
+  }
+
+  // Helper to draw the 2D character sprite (Scooter, V, or Dick)
+  const drawCharacterSprite = () => {
+    if (!spriteImg) return;
+    const hasSubject = Boolean(input.arSubjectCanvas);
+    const baseScale = arCfg.characterScale;
+    const depthScale =
+      hasSubject && arCfg.characterDepth === 'behind_user' ? 0.88 : 1.0;
+    const charBoxW = stageW * (isStory ? 0.62 : 0.56) * baseScale * depthScale;
+    const charBoxH = stageH * (isStory ? 0.64 : 0.82) * baseScale * depthScale;
+
+    let centerX = stageX + stageW * 0.72;
+    if (arCfg.characterSide === 'left') {
+      centerX = stageX + stageW * 0.28;
+    } else if (arCfg.characterSide === 'center') {
+      centerX = stageX + stageW * 0.5;
+    } else if (!hasSubject) {
+      centerX = stageX + stageW * 0.5;
     }
+
+    const floorY =
+      hasSubject && arCfg.characterDepth === 'behind_user'
+        ? stageY + stageH - stageH * 0.045
+        : stageY + stageH - stageH * 0.015;
+    const boxX = centerX - charBoxW / 2;
+    const boxY = floorY - charBoxH;
+
+    // Grounded contact shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(
+      centerX,
+      floorY - stageH * 0.006,
+      charBoxW * 0.3,
+      stageH * 0.022,
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+
+    drawContainedSource(ctx, spriteImg, boxX, boxY, charBoxW, charBoxH, true);
+  };
+
+  // Helper to draw the live or snapped cartoonized rider cutout
+  const drawRiderSubject = () => {
+    const subj = input.arSubjectCanvas;
+    if (!subj || subj.width <= 0 || subj.height <= 0) return;
+
+    if (!arCfg.cutoutEnabled) {
+      // Full-frame cartoon mode (great for bike photos or unmasked comic shots)
+      drawCoverSource(ctx, subj, stageX, stageY, stageW, stageH);
+      return;
+    }
+
+    const userScale = arCfg.userScale;
+    const targetH = stageH * (isStory ? 0.72 : 0.88) * userScale;
+    const aspectRatio = subj.width / subj.height;
+    const targetW = targetH * aspectRatio;
+
+    let baseCenterX = stageX + stageW * 0.5 + arCfg.userOffsetX * stageW * 0.32;
+    if (arCfg.characterDepth === 'side_by_side') {
+      if (arCfg.characterSide === 'right') {
+        baseCenterX = stageX + stageW * 0.34 + arCfg.userOffsetX * stageW * 0.25;
+      } else if (arCfg.characterSide === 'left') {
+        baseCenterX = stageX + stageW * 0.66 + arCfg.userOffsetX * stageW * 0.25;
+      }
+    }
+
+    const drawX = baseCenterX - targetW / 2;
+    const drawY = stageY + stageH - targetH;
+
+    ctx.drawImage(subj, drawX, drawY, targetW, targetH);
+  };
+
+  // LAYER 3 & 4: Depth ordering (behind_user vs side_by_side vs idle preview)
+  if (input.arSubjectCanvas) {
+    if (!arCfg.cutoutEnabled) {
+      // Unmasked full-frame mode: cartoonized source fills frame, character stands over corner
+      drawRiderSubject();
+      drawCharacterSprite();
+    } else if (arCfg.characterDepth === 'behind_user') {
+      // AR Illusion: Scooter/V/Dick stand in the shop behind your shoulder!
+      drawCharacterSprite();
+      drawRiderSubject();
+    } else {
+      // Side-by-side foreground framing
+      drawCharacterSprite();
+      drawRiderSubject();
+    }
+  } else {
+    // Idle view before camera starts (character standing in the real shop backdrop)
+    drawCharacterSprite();
+
+    if (input.showRiderPassBadge) {
+      const badgeW = Math.round(stageW * 0.48);
+      const badgeH = Math.round(width * 0.115);
+      const badgeX = stageX + Math.round(width * 0.025);
+      const badgeY = stageY + stageH - badgeH - Math.round(width * 0.03);
+      drawComicPanel(ctx, {
+        x: badgeX,
+        y: badgeY,
+        w: badgeW,
+        h: badgeH,
+        r: 14,
+        fill: '#ffffff',
+        lineWidth: 4,
+        shadowOffset: 5,
+      });
+      ctx.fillStyle = '#09090b';
+      ctx.font = `900 ${Math.round(width * 0.024)}px ${FONT_FAMILY}`;
+      ctx.textBaseline = 'top';
+      ctx.fillText(
+        (input.riderDisplayName || 'HARD R RIDER').toUpperCase().slice(0, 22),
+        badgeX + 14,
+        badgeY + 12,
+      );
+      ctx.fillStyle = '#b45309';
+      ctx.font = `800 ${Math.round(width * 0.018)}px ${FONT_FAMILY}`;
+      ctx.fillText(
+        (input.socialHandle || input.riderBikeLabel || 'CUSTOM SLED')
+          .toUpperCase()
+          .slice(0, 26),
+        badgeX + 14,
+        badgeY + Math.round(width * 0.052),
+      );
+    }
+  }
+
+  // LAYER 5: Compact Top Shop Badge + Tier Pill
+  const badgePad = Math.round(width * 0.022);
+  const logoBadgeW = Math.round(width * 0.21);
+  const logoBadgeH = Math.round(width * 0.075);
+  drawComicPanel(ctx, {
+    x: stageX + badgePad,
+    y: stageY + badgePad,
+    w: logoBadgeW,
+    h: logoBadgeH,
+    r: 12,
+    fill: theme.bannerBg,
+    lineWidth: 4,
+    shadowOffset: 4,
+  });
+
+  if (logoImg) {
+    drawContainedSource(
+      ctx,
+      logoImg,
+      stageX + badgePad + 8,
+      stageY + badgePad + 6,
+      logoBadgeW - 16,
+      logoBadgeH - 12,
+    );
+  } else {
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = `900 ${Math.round(width * 0.02)}px ${FONT_FAMILY}`;
+    ctx.textBaseline = 'middle';
+    ctx.fillText('HARD R CYCLES', stageX + badgePad + 12, stageY + badgePad + logoBadgeH / 2);
+  }
+
+  // Right Character / Tier Pill
+  const tierLabel =
+    input.character === 'dick' && input.isVip
+      ? `${charMeta.displayName.toUpperCase()} • VIP GOLD`
+      : `WITH ${charMeta.displayName.toUpperCase()}`;
+  const pillFont = Math.round(width * 0.021);
+  ctx.font = `900 ${pillFont}px ${FONT_FAMILY}`;
+  const pillTextW = ctx.measureText(tierLabel).width;
+  const pillW = Math.ceil(pillTextW + width * 0.04);
+  const pillH = Math.round(width * 0.058);
+  const pillX = stageX + stageW - badgePad - pillW;
+  const pillY = stageY + badgePad + 4;
+
+  drawComicPanel(ctx, {
+    x: pillX,
+    y: pillY,
+    w: pillW,
+    h: pillH,
+    r: 12,
+    fill:
+      input.character === 'dick' && input.isVip ? '#fde047' : theme.badgeBg,
+    lineWidth: 4,
+    shadowOffset: 4,
+  });
+  ctx.fillStyle = theme.badgeText;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(tierLabel, pillX + pillW / 2, pillY + pillH / 2 + 1);
+  ctx.textAlign = 'left';
+
+  // LAYER 6: Optional Comic Caption Speech Strip (floating cleanly at bottom of stage)
+  const captionText = (input.caption ?? '').trim();
+  if (captionText) {
+    const capFontSize = Math.round(width * (isStory ? 0.028 : 0.025));
+    ctx.font = `900 ${capFontSize}px ${FONT_FAMILY}`;
+    const capMaxW = stageW - badgePad * 2 - 36;
+    const lines = wrapLines(ctx, `"${captionText}"`, capMaxW);
+    const lineH = Math.round(capFontSize * 1.28);
+    const capH = Math.max(Math.round(width * 0.075), lines.length * lineH + 24);
+    const capY = stageY + stageH - badgePad - capH;
+
+    drawComicPanel(ctx, {
+      x: stageX + badgePad,
+      y: capY,
+      w: stageW - badgePad * 2,
+      h: capH,
+      r: 14,
+      fill: '#ffffff',
+      lineWidth: 4,
+      shadowOffset: 5,
+    });
+
+    ctx.fillStyle = '#09090b';
+    ctx.textBaseline = 'top';
+    lines.forEach((ln, idx) => {
+      ctx.fillText(ln, stageX + badgePad + 18, capY + 12 + idx * lineH);
+    });
   }
 
   ctx.restore();
 
-  ctx.lineWidth = 8;
+  // Stage black border
+  ctx.lineWidth = Math.max(5, Math.round(width * 0.008));
   ctx.strokeStyle = '#000000';
-  drawRoundedRectPath(ctx, x, y, w, h, 24);
+  drawRoundedRectPath(ctx, stageX, stageY, stageW, stageH, Math.round(width * 0.022));
   ctx.stroke();
+
+  // Slim Bottom Watermark Strip
+  const footerY = stageY + stageH + Math.round(width * 0.012);
+  drawComicPanel(ctx, {
+    x: stageX,
+    y: footerY,
+    w: stageW,
+    h: footerH,
+    r: 12,
+    fill: '#18181b',
+    lineWidth: 4,
+    shadowOffset: 0,
+  });
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = `900 ${Math.round(width * 0.025)}px ${FONT_FAMILY}`;
+  ctx.textBaseline = 'middle';
+  ctx.fillText('HARDRCYCLES.COM', stageX + 18, footerY + footerH / 2);
+
+  ctx.fillStyle = '#e4e4e7';
+  ctx.font = `800 ${Math.round(width * 0.019)}px ${FONT_FAMILY}`;
+  const rightFooter =
+    (input.socialHandle || input.riderDisplayName || 'AR TOON BOOTH')
+      .trim()
+      .toUpperCase()
+      .slice(0, 26);
+  const rw = ctx.measureText(rightFooter).width;
+  ctx.fillText(rightFooter, stageX + stageW - 18 - rw, footerY + footerH / 2);
 }
 
 function canvasToBlob(
@@ -405,12 +717,33 @@ function canvasToBlob(
   });
 }
 
+export async function exportCanvasToSelfieAsset(
+  canvas: HTMLCanvasElement,
+  character: SelfieCharacterId,
+  aspect: SelfieAspect,
+): Promise<RenderedSelfieAsset> {
+  const pngBlob = await canvasToBlob(canvas, 'image/png');
+  let uploadBlob = await canvasToBlob(canvas, 'image/jpeg', 0.9);
+  if (uploadBlob.size > MAX_CONTEST_UPLOAD_BYTES) {
+    uploadBlob = await canvasToBlob(canvas, 'image/jpeg', 0.78);
+  }
+  const previewDataUrl = canvas.toDataURL('image/png');
+  const filename = `hard-r-selfie-${character}-${aspect}.png`;
+
+  return {
+    previewDataUrl,
+    pngBlob,
+    uploadBlob,
+    uploadMime: 'image/jpeg',
+    filename,
+  };
+}
+
 export async function renderSelfieComposerAsset(
   input: SelfieComposerRenderInput,
 ): Promise<RenderedSelfieAsset> {
   const width = 1080;
   const height = input.aspect === 'story' ? 1920 : 1080;
-  const isStory = input.aspect === 'story';
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -420,384 +753,59 @@ export async function renderSelfieComposerAsset(
     throw new Error('Browser canvas rendering is unavailable.');
   }
 
+  const arConfig = input.arConfig ?? DEFAULT_AR_SCENE_CONFIG;
   const charMeta = SELFIE_CHARACTER_META[input.character];
   const poseObj =
     charMeta.poses.find((p) => p.id === input.poseId) ?? charMeta.poses[0];
-  const theme = CHARACTER_THEMES[input.character];
+  const backdropMeta = SELFIE_BACKDROPS.find((b) => b.id === input.backdrop);
+  const bikeMeta = AR_BIKE_PROPS.find((b) => b.id === arConfig.bikeProp);
 
-  const [logoImg, spriteImg, snapshotImg, riderPhotoImg, avatarImg] =
-    await Promise.all([
-      loadCanvasImage('/brand/hard-r-cycles-logo.png'),
-      loadCanvasImage(poseObj.spriteUrl),
-      input.backdrop === 'live_3d' && input.liveSnapshotDataUrl
-        ? loadCanvasImage(input.liveSnapshotDataUrl)
-        : Promise.resolve(null),
-      input.riderPhotoUrl ? loadCanvasImage(input.riderPhotoUrl) : Promise.resolve(null),
-      !input.riderPhotoUrl && input.riderAvatarUrl
-        ? loadCanvasImage(input.riderAvatarUrl)
-        : Promise.resolve(null),
-    ]);
+  await preloadArAssets([
+    '/brand/hard-r-cycles-logo.png',
+    poseObj.spriteUrl,
+    backdropMeta?.imageUrl,
+    bikeMeta?.spriteUrl,
+  ]);
 
-  // 1. Character-themed outer comic frame
-  ctx.fillStyle = '#fffbeb';
-  ctx.fillRect(0, 0, width, height);
+  const liveSnapshotImg =
+    input.backdrop === 'live_3d' && input.liveSnapshotDataUrl
+      ? await loadCanvasImage(input.liveSnapshotDataUrl)
+      : null;
 
-  ctx.lineWidth = 22;
-  ctx.strokeStyle = theme.frameOuter;
-  ctx.strokeRect(11, 11, width - 22, height - 22);
-
-  ctx.lineWidth = 10;
-  ctx.strokeStyle = '#000000';
-  ctx.strokeRect(24, 24, width - 48, height - 48);
-
-  // Corner character accent blocks
-  ctx.fillStyle = theme.frameAccent;
-  for (const [cx, cy] of [
-    [24, 24],
-    [width - 54, 24],
-    [24, height - 54],
-    [width - 54, height - 54],
-  ]) {
-    ctx.fillRect(cx, cy, 30, 30);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#000000';
-    ctx.strokeRect(cx, cy, 30, 30);
+  let subjectCanvas = input.arSubjectCanvas ?? null;
+  if (!subjectCanvas && (input.riderPhotoUrl || input.riderAvatarUrl)) {
+    const fallbackImg = await loadCanvasImage(
+      input.riderPhotoUrl ?? input.riderAvatarUrl,
+    );
+    if (fallbackImg) {
+      const temp = document.createElement('canvas');
+      temp.width = fallbackImg.naturalWidth || fallbackImg.width || 720;
+      temp.height = fallbackImg.naturalHeight || fallbackImg.height || 720;
+      const tCtx = temp.getContext('2d');
+      if (tCtx) {
+        tCtx.drawImage(fallbackImg, 0, 0, temp.width, temp.height);
+        subjectCanvas = temp;
+      }
+    }
   }
 
-  // 2. Top Shop Banner
-  const pad = 48;
-  const bannerH = isStory ? 156 : 124;
-  drawComicPanel(ctx, {
-    x: pad,
-    y: pad,
-    w: width - pad * 2,
-    h: bannerH,
-    r: 22,
-    fill: theme.bannerBg,
-    shadowOffset: 8,
+  drawArSelfieStage(ctx, width, height, {
+    character: input.character,
+    poseId: input.poseId,
+    aspect: input.aspect,
+    backdrop: input.backdrop,
+    arConfig,
+    arSubjectCanvas: subjectCanvas,
+    liveSnapshotImg,
+    riderDisplayName: input.riderDisplayName,
+    riderBikeLabel: input.riderBikeLabel,
+    socialHandle: input.socialHandle,
+    caption: input.caption,
+    isVip: input.isVip,
+    showRiderPassBadge: !subjectCanvas,
   });
 
-  if (logoImg) {
-    drawContainedImage(ctx, logoImg, pad + 18, pad + 12, 168, bannerH - 24);
-  } else {
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = `900 30px ${FONT_FAMILY}`;
-    ctx.textBaseline = 'middle';
-    ctx.fillText('HARD R CYCLES', pad + 24, pad + bannerH / 2);
-  }
-
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = theme.badgeBg;
-  ctx.font = `900 ${isStory ? 22 : 19}px ${FONT_FAMILY}`;
-  ctx.fillText(theme.stripLabel, pad + 206, pad + (isStory ? 56 : 48));
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `900 ${isStory ? 34 : 28}px ${FONT_FAMILY}`;
-  ctx.fillText(
-    `SELFIE WITH ${charMeta.displayName.toUpperCase()}`,
-    pad + 206,
-    pad + (isStory ? 104 : 88),
-  );
-
-  const tierLabel =
-    input.character === 'dick' && input.isVip
-      ? 'VIP GOLD'
-      : charMeta.badgeText;
-  drawBadgePill(
-    ctx,
-    width - pad - 245,
-    pad + (isStory ? 54 : 38),
-    tierLabel,
-    input.character === 'dick' && input.isVip ? '#fde047' : theme.badgeBg,
-    theme.badgeText,
-    18,
-  );
-
-  // 3. Center Stage Backdrop Panel
-  const footerH = 92;
-  const footerY = height - pad - footerH;
-  const stageY = pad + bannerH + 26;
-  const captionText = (input.caption ?? '').trim();
-  const captionAreaH = captionText ? (isStory ? 168 : 126) : 0;
-  const stageH = footerY - stageY - (captionAreaH ? captionAreaH + 22 : 24);
-
-  drawComicBackdrop(
-    ctx,
-    input.backdrop,
-    snapshotImg,
-    pad,
-    stageY,
-    width - pad * 2,
-    stageH,
-  );
-
-  // 4. Rider Polaroid / Pass Card on Left + 2D Character Sprite on Right
-  const riderDisplay = (input.riderDisplayName || 'Rider').trim().slice(0, 32);
-  const socialText = (input.socialHandle || '').trim().slice(0, 32);
-  const bikeText = (input.riderBikeLabel || 'Custom Sled').trim().slice(0, 38);
-  const activePhoto = riderPhotoImg ?? avatarImg;
-
-  if (isStory) {
-    // Story (9:16): Stacked Rider Polaroid top-left + big Character Standee lower-right
-    const cardW = 540;
-    const cardH = 560;
-    const cardX = pad + 44;
-    const cardY = stageY + 62;
-
-    ctx.save();
-    ctx.translate(cardX + cardW / 2, cardY + cardH / 2);
-    ctx.rotate(-0.035);
-    drawComicPanel(ctx, {
-      x: -cardW / 2,
-      y: -cardH / 2,
-      w: cardW,
-      h: cardH,
-      r: 20,
-      fill: '#ffffff',
-      shadowOffset: 12,
-    });
-
-    if (activePhoto) {
-      ctx.save();
-      drawRoundedRectPath(
-        ctx,
-        -cardW / 2 + 22,
-        -cardH / 2 + 22,
-        cardW - 44,
-        cardH - 150,
-        14,
-      );
-      ctx.clip();
-      drawCoverImage(
-        ctx,
-        activePhoto,
-        -cardW / 2 + 22,
-        -cardH / 2 + 22,
-        cardW - 44,
-        cardH - 150,
-      );
-      ctx.restore();
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#000000';
-      ctx.strokeRect(-cardW / 2 + 22, -cardH / 2 + 22, cardW - 44, cardH - 150);
-    } else {
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(-cardW / 2 + 22, -cardH / 2 + 22, cardW - 44, cardH - 150);
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#000000';
-      ctx.strokeRect(-cardW / 2 + 22, -cardH / 2 + 22, cardW - 44, cardH - 150);
-
-      ctx.fillStyle = '#18181b';
-      ctx.font = `900 38px ${FONT_FAMILY}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('HARD R RIDER PASS', 0, -90);
-      ctx.fillStyle = '#dc2626';
-      ctx.font = `900 32px ${FONT_FAMILY}`;
-      ctx.fillText(bikeText.toUpperCase(), 0, -25);
-      ctx.fillStyle = '#52525b';
-      ctx.font = `800 22px ${FONT_FAMILY}`;
-      ctx.fillText('VERIFIED FLOOR CHECK-IN', 0, 38);
-      ctx.textAlign = 'left';
-    }
-
-    ctx.fillStyle = '#09090b';
-    ctx.font = `900 34px ${FONT_FAMILY}`;
-    ctx.textBaseline = 'top';
-    ctx.fillText(riderDisplay.toUpperCase(), -cardW / 2 + 26, cardH / 2 - 112);
-    ctx.fillStyle = '#b45309';
-    ctx.font = `800 24px ${FONT_FAMILY}`;
-    ctx.fillText(socialText || bikeText, -cardW / 2 + 26, cardH / 2 - 64);
-    ctx.restore();
-
-    // Character standee on lower right
-    if (spriteImg) {
-      const spriteBoxX = pad + 320;
-      const spriteBoxY = stageY + stageH - 760;
-      const spriteBoxW = 630;
-      const spriteBoxH = 740;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-      ctx.beginPath();
-      ctx.ellipse(
-        spriteBoxX + spriteBoxW * 0.52,
-        stageY + stageH - 28,
-        185,
-        30,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-      drawContainedImage(
-        ctx,
-        spriteImg,
-        spriteBoxX,
-        spriteBoxY,
-        spriteBoxW,
-        spriteBoxH,
-        true,
-      );
-    }
-  } else {
-    // Square (1:1): Polaroid / Pass Card left + Character Standee right
-    const cardW = 410;
-    const cardH = Math.min(470, stageH - 70);
-    const cardX = pad + 36;
-    const cardY = stageY + (stageH - cardH) / 2;
-
-    ctx.save();
-    ctx.translate(cardX + cardW / 2, cardY + cardH / 2);
-    ctx.rotate(-0.04);
-    drawComicPanel(ctx, {
-      x: -cardW / 2,
-      y: -cardH / 2,
-      w: cardW,
-      h: cardH,
-      r: 20,
-      fill: '#ffffff',
-      shadowOffset: 10,
-    });
-
-    if (activePhoto) {
-      ctx.save();
-      drawRoundedRectPath(
-        ctx,
-        -cardW / 2 + 18,
-        -cardH / 2 + 18,
-        cardW - 36,
-        cardH - 126,
-        12,
-      );
-      ctx.clip();
-      drawCoverImage(
-        ctx,
-        activePhoto,
-        -cardW / 2 + 18,
-        -cardH / 2 + 18,
-        cardW - 36,
-        cardH - 126,
-      );
-      ctx.restore();
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = '#000000';
-      ctx.strokeRect(-cardW / 2 + 18, -cardH / 2 + 18, cardW - 36, cardH - 126);
-    } else {
-      ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(-cardW / 2 + 18, -cardH / 2 + 18, cardW - 36, cardH - 126);
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = '#000000';
-      ctx.strokeRect(-cardW / 2 + 18, -cardH / 2 + 18, cardW - 36, cardH - 126);
-
-      ctx.fillStyle = '#18181b';
-      ctx.font = `900 28px ${FONT_FAMILY}`;
-      ctx.textAlign = 'center';
-      ctx.fillText('RIDER SHOP PASS', 0, -68);
-      ctx.fillStyle = '#dc2626';
-      ctx.font = `900 24px ${FONT_FAMILY}`;
-      ctx.fillText(bikeText.toUpperCase(), 0, -14);
-      ctx.fillStyle = '#52525b';
-      ctx.font = `800 18px ${FONT_FAMILY}`;
-      ctx.fillText('SSO FLOOR CHECK-IN', 0, 38);
-      ctx.textAlign = 'left';
-    }
-
-    ctx.fillStyle = '#09090b';
-    ctx.font = `900 28px ${FONT_FAMILY}`;
-    ctx.textBaseline = 'top';
-    ctx.fillText(riderDisplay.toUpperCase(), -cardW / 2 + 22, cardH / 2 - 96);
-    ctx.fillStyle = '#b45309';
-    ctx.font = `800 20px ${FONT_FAMILY}`;
-    ctx.fillText(socialText || bikeText, -cardW / 2 + 22, cardH / 2 - 54);
-    ctx.restore();
-
-    // Character standee on right
-    if (spriteImg) {
-      const spriteBoxX = pad + 440;
-      const spriteBoxY = stageY + 28;
-      const spriteBoxW = width - pad * 2 - 460;
-      const spriteBoxH = stageH - 46;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
-      ctx.beginPath();
-      ctx.ellipse(
-        spriteBoxX + spriteBoxW * 0.5,
-        stageY + stageH - 22,
-        155,
-        24,
-        0,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fill();
-      drawContainedImage(
-        ctx,
-        spriteImg,
-        spriteBoxX,
-        spriteBoxY,
-        spriteBoxW,
-        spriteBoxH,
-        true,
-      );
-    }
-  }
-
-  // 5. Optional Caption Speech Strip
-  if (captionText && captionAreaH > 0) {
-    const capY = stageY + stageH + 18;
-    drawComicPanel(ctx, {
-      x: pad,
-      y: capY,
-      w: width - pad * 2,
-      h: captionAreaH,
-      r: 20,
-      fill: '#ffffff',
-      shadowOffset: 8,
-    });
-    ctx.fillStyle = '#09090b';
-    ctx.font = `900 ${isStory ? 34 : 28}px ${FONT_FAMILY}`;
-    ctx.textBaseline = 'top';
-    const lines = wrapLines(ctx, `"${captionText}"`, width - pad * 2 - 52);
-    const lh = isStory ? 44 : 36;
-    lines.forEach((ln, idx) => {
-      ctx.fillText(ln, pad + 26, capY + 22 + idx * lh);
-    });
-  }
-
-  // 6. Bottom Watermark Bar
-  drawComicPanel(ctx, {
-    x: pad,
-    y: footerY,
-    w: width - pad * 2,
-    h: footerH,
-    r: 18,
-    fill: '#18181b',
-    shadowOffset: 8,
-  });
-
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = `900 28px ${FONT_FAMILY}`;
-  ctx.textBaseline = 'middle';
-  ctx.fillText('HARDRCYCLES.COM', pad + 26, footerY + footerH / 2);
-
-  ctx.fillStyle = '#f4f4f5';
-  ctx.font = `800 21px ${FONT_FAMILY}`;
-  const rightFooter = `SELFIE CONTEST • ${poseObj.label.toUpperCase()}`;
-  const rw = ctx.measureText(rightFooter).width;
-  ctx.fillText(rightFooter, width - pad - 26 - rw, footerY + footerH / 2);
-
-  const pngBlob = await canvasToBlob(canvas, 'image/png');
-  let uploadBlob = await canvasToBlob(canvas, 'image/jpeg', 0.9);
-  if (uploadBlob.size > MAX_CONTEST_UPLOAD_BYTES) {
-    uploadBlob = await canvasToBlob(canvas, 'image/jpeg', 0.78);
-  }
-  const previewDataUrl = canvas.toDataURL('image/png');
-  const filename = `hard-r-selfie-${input.character}-${input.aspect}.png`;
-
-  return {
-    previewDataUrl,
-    pngBlob,
-    uploadBlob,
-    uploadMime: 'image/jpeg',
-    filename,
-  };
+  return exportCanvasToSelfieAsset(canvas, input.character, input.aspect);
 }
 
 export function downloadSelfieAsset(

@@ -1,5 +1,7 @@
 import { withSpriteVersion } from '../../utils/spriteVersion';
 import type {
+  ArBikePropId,
+  ArSceneConfig,
   CharacterSelfieEntry,
   SelfieBackdropId,
   SelfieCharacterId,
@@ -125,21 +127,36 @@ export const SELFIE_BACKDROPS: Array<{
   id: SelfieBackdropId;
   label: string;
   subtitle: string;
+  imageUrl?: string;
 }> = [
+  {
+    id: 'service_bay',
+    label: 'Work Bay',
+    subtitle: '2D cartoon lift & garage',
+    imageUrl: '/backgrounds/interior-bay.jpg',
+  },
+  {
+    id: 'showroom_wood',
+    label: 'Service Counter',
+    subtitle: 'Illustrated shop desk',
+    imageUrl: '/backgrounds/service-counter.jpg',
+  },
+  {
+    id: 'exterior_shop',
+    label: 'Storefront',
+    subtitle: 'Outside Hard R Cycles',
+    imageUrl: '/backgrounds/exterior-storefront.jpg',
+  },
+  {
+    id: 'shop_stage',
+    label: 'Wide Floor',
+    subtitle: 'Full cartoon shop stage',
+    imageUrl: '/backgrounds/shop-stage-wide.jpg',
+  },
   {
     id: 'live_3d',
     label: 'Live 3D Shop',
     subtitle: 'Snap current 3D floor view',
-  },
-  {
-    id: 'showroom_wood',
-    label: 'Showroom Floor',
-    subtitle: '2D cel-shaded wood & racks',
-  },
-  {
-    id: 'service_bay',
-    label: 'Service Bays',
-    subtitle: 'Concrete lifts & hazard stripes',
   },
   {
     id: 'neon_night',
@@ -147,6 +164,41 @@ export const SELFIE_BACKDROPS: Array<{
     subtitle: 'Neon midnight garage',
   },
 ];
+
+export const AR_BIKE_PROPS: Array<{
+  id: ArBikePropId;
+  label: string;
+  spriteUrl: string | null;
+}> = [
+  { id: 'none', label: 'No Bike', spriteUrl: null },
+  {
+    id: 'club-dyna',
+    label: 'Club Dyna',
+    spriteUrl: withSpriteVersion('/sprites/bikes/club-dyna.png'),
+  },
+  {
+    id: 'track-bagger',
+    label: 'Track Bagger',
+    spriteUrl: withSpriteVersion('/sprites/bikes/track-bagger.png'),
+  },
+  {
+    id: 'bigwheel-bagger',
+    label: 'Big-Wheel',
+    spriteUrl: withSpriteVersion('/sprites/bikes/bigwheel-bagger.png'),
+  },
+];
+
+export const DEFAULT_AR_SCENE_CONFIG: ArSceneConfig = {
+  inkStyle: 'bold',
+  cutoutEnabled: true,
+  mirrorCamera: true,
+  characterSide: 'right',
+  characterDepth: 'behind_user',
+  characterScale: 1,
+  userScale: 1,
+  userOffsetX: 0,
+  bikeProp: 'none',
+};
 
 export const SELFIE_SOCIAL_PLATFORMS: Array<{
   id: SelfieSocialPlatform;
