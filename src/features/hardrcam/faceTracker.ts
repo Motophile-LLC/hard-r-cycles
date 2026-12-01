@@ -80,11 +80,11 @@ export function blendshapesToViseme(
   const effectiveOpen = Math.max(0, jawOpen - mouthClose * 0.32);
 
   let viseme: VisemeCode = 'X';
-  if (pucker > 0.48 && effectiveOpen < 0.3) {
+  if (pucker > 0.36 && effectiveOpen >= 0.06 && effectiveOpen < 0.3) {
     viseme = 'E';
-  } else if (funnel > 0.36 && effectiveOpen >= 0.12) {
+  } else if (funnel > 0.26 && effectiveOpen >= 0.08) {
     viseme = 'E';
-  } else if (rollLower > 0.34 && upperUp > 0.16 && effectiveOpen < 0.22) {
+  } else if (rollLower > 0.28 && upperUp > 0.12 && effectiveOpen < 0.22) {
     viseme = 'F';
   } else if (effectiveOpen >= 0.32) {
     viseme = 'D';

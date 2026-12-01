@@ -7,6 +7,7 @@ import {
   type StudioCharacterId,
   type StudioEyeAnchor,
   type StudioMouthAnchor,
+  type StudioMouthStyle,
   type VisemeCode,
 } from './types';
 
@@ -65,6 +66,37 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+function traceOpenMouthPath(
+  openW: number,
+  openH: number,
+  style: StudioMouthStyle,
+): Path2D {
+  const path = new Path2D();
+  if (style === 'gruff') {
+    path.moveTo(-openW, -openH * 0.16);
+    path.quadraticCurveTo(0, -openH * 0.42, openW, -openH * 0.16);
+    path.quadraticCurveTo(openW * 0.86, openH * 0.82, 0, openH * 0.88);
+    path.quadraticCurveTo(-openW * 0.86, openH * 0.82, -openW, -openH * 0.16);
+    path.closePath();
+    return path;
+  }
+  if (style === 'feminine') {
+    path.moveTo(-openW, -openH * 0.22);
+    path.quadraticCurveTo(-openW * 0.42, -openH * 0.48, 0, -openH * 0.3);
+    path.quadraticCurveTo(openW * 0.42, -openH * 0.48, openW, -openH * 0.22);
+    path.quadraticCurveTo(openW * 0.82, openH * 0.84, 0, openH * 0.88);
+    path.quadraticCurveTo(-openW * 0.82, openH * 0.84, -openW, -openH * 0.22);
+    path.closePath();
+    return path;
+  }
+  path.moveTo(-openW, -openH * 0.28);
+  path.quadraticCurveTo(0, -openH * 0.46, openW, -openH * 0.28);
+  path.quadraticCurveTo(openW * 0.84, openH * 0.88, 0, openH * 0.92);
+  path.quadraticCurveTo(-openW * 0.84, openH * 0.88, -openW, -openH * 0.28);
+  path.closePath();
+  return path;
+}
+
 export function drawMouthOverlay(
   ctx: CanvasRenderingContext2D,
   cx: number,
@@ -77,12 +109,16 @@ export function drawMouthOverlay(
     tiltRad?: number;
     mouthPatchHex: string;
     mouthShadowHex?: string;
+    mouthStyle?: StudioMouthStyle;
     lipColorHex?: string;
+    lipSkinHex?: string;
     hasBeard?: boolean;
   },
 ): void {
-  // Keep original hand-drawn closed/neutral mouth completely untouched at rest
-  if (viseme === 'X' || viseme === 'A') return;
+  // Keep original hand-drawn closed/neutral mouth untouched at rest or when jaw closes
+  if (viseme === 'X' || viseme === 'A' || (viseme === 'B' && jawOpen < 0.03)) {
+    return;
+  }
 
   ctx.save();
   ctx.translate(cx, cy);
@@ -90,18 +126,18 @@ export function drawMouthOverlay(
     ctx.rotate(opts.tiltRad);
   }
 
-  // Soft radial-gradient feathered patch (eliminates hard sticker border around mouth)
+  // Tight soft radial-gradient feathered patch keeping mustache & beard texture crisp
   ctx.save();
   const safeMw = Math.max(1, mw);
   ctx.scale(1, mh / safeMw);
-  const grad = ctx.createRadialGradient(0, 0, safeMw * 0.14, 0, 0, safeMw * 0.54);
+  const grad = ctx.createRadialGradient(0, 0, safeMw * 0.12, 0, 0, safeMw * 0.48);
   grad.addColorStop(0, hexToRgba(opts.mouthPatchHex, 0.95));
   grad.addColorStop(0.52, hexToRgba(opts.mouthPatchHex, 0.95));
   grad.addColorStop(0.74, hexToRgba(opts.mouthPatchHex, 0.65));
   grad.addColorStop(1, hexToRgba(opts.mouthPatchHex, 0));
   ctx.fillStyle = grad;
   ctx.beginPath();
-  ctx.ellipse(0, 0, safeMw * 0.54, safeMw * 0.52, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 0, safeMw * 0.48, safeMw * 0.46, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 
@@ -111,96 +147,162 @@ export function drawMouthOverlay(
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
+  const jawBlend = Math.min(1, Math.max(0, jawOpen));
+
   if (viseme === 'F') {
+    const fW = mw * 0.29;
+    const fH = mh * 0.26;
+    const fPath = new Path2D();
+    fPath.roundRect(-fW, -fH * 0.72, fW * 2, fH, 4);
     ctx.fillStyle = '#faf5e4';
-    ctx.beginPath();
-    ctx.roundRect(-mw * 0.3, -mh * 0.2, mw * 0.6, mh * 0.26, 3);
-    ctx.fill();
-    ctx.stroke();
+    ctx.fill(fPath);
+
+    // Subtle upper teeth divider ticks
+    ctx.save();
+    ctx.clip(fPath);
+    ctx.strokeStyle = 'rgba(9, 9, 11, 0.32)';
+    ctx.lineWidth = Math.max(1, mw * 0.018);
+    for (const tx of [-fW * 0.45, 0, fW * 0.45]) {
+      ctx.beginPath();
+      ctx.moveTo(tx, -fH * 0.68);
+      ctx.lineTo(tx, fH * 0.25);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = '#09090b';
+    ctx.lineWidth = inkWidth;
+    ctx.stroke(fPath);
 
     ctx.beginPath();
-    ctx.moveTo(-mw * 0.34, mh * 0.08);
-    ctx.quadraticCurveTo(0, mh * 0.24, mw * 0.34, mh * 0.08);
+    ctx.moveTo(-mw * 0.31, fH * 0.38);
+    ctx.quadraticCurveTo(0, fH * 0.95, mw * 0.31, fH * 0.38);
     ctx.stroke();
     ctx.restore();
     return;
   }
 
   if (viseme === 'E') {
-    const rx = mw * 0.22;
-    const ry = mh * 0.36;
-    if (opts.lipColorHex) {
-      ctx.fillStyle = opts.lipColorHex;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx * 1.25, ry * 1.22, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#26070a';
-    ctx.beginPath();
-    ctx.ellipse(0, mh * 0.03, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    const rx = mw * 0.19;
+    const ry = mh * Math.max(0.28, 0.24 + jawBlend * 0.3);
+    const ePath = new Path2D();
+    ePath.ellipse(0, mh * 0.04, rx, ry, 0, 0, Math.PI * 2);
 
-    ctx.fillStyle = '#c85a62';
+    if (opts.lipColorHex) {
+      ctx.save();
+      ctx.strokeStyle = opts.lipColorHex;
+      ctx.lineWidth = inkWidth * 2;
+      ctx.stroke(ePath);
+      ctx.restore();
+    }
+
+    ctx.fillStyle = '#26070a';
+    ctx.fill(ePath);
+
+    ctx.save();
+    ctx.clip(ePath);
+    ctx.fillStyle = '#b84a54';
     ctx.beginPath();
-    ctx.ellipse(0, mh * 0.2, rx * 0.52, ry * 0.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, mh * 0.04 + ry * 0.56, rx * 0.54, ry * 0.36, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+
+    ctx.strokeStyle = '#09090b';
+    ctx.lineWidth = inkWidth;
+    ctx.stroke(ePath);
     ctx.restore();
     return;
   }
 
-  // Smooth open mouth shapes: B (narrow smile/teeth), C (mid open), D (wide open)
-  const jawBlend = Math.min(1, Math.max(0, jawOpen));
-  const baseScale = viseme === 'D' ? 0.62 : viseme === 'C' ? 0.42 : 0.24;
-  const openScale = Math.max(baseScale, 0.2 + jawBlend * 0.48);
-  const openW = mw * (viseme === 'B' ? 0.42 : 0.38);
+  // Smooth continuous talking mouth shapes: B (subtle), C (mid open), D (wide open)
+  const style: StudioMouthStyle = opts.mouthStyle ?? 'cartoon';
+  const openW =
+    mw *
+    (style === 'gruff'
+      ? viseme === 'D'
+        ? 0.34
+        : 0.31
+      : viseme === 'B'
+        ? 0.36
+        : 0.35);
+  const openScale =
+    viseme === 'D'
+      ? Math.max(0.48, 0.22 + jawBlend * 0.56)
+      : viseme === 'C'
+        ? Math.max(0.32, 0.18 + jawBlend * 0.45)
+        : 0.13 + jawBlend * 0.38;
   const openH = mh * openScale;
 
-  if (opts.lipColorHex) {
-    ctx.fillStyle = opts.lipColorHex;
-    ctx.beginPath();
-    ctx.ellipse(0, mh * 0.06, openW * 1.15, openH * 1.18, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  const mouthPath = traceOpenMouthPath(openW, openH, style);
 
-  ctx.beginPath();
-  ctx.moveTo(-openW, -openH * 0.32);
-  ctx.quadraticCurveTo(0, -openH * 0.52, openW, -openH * 0.32);
-  ctx.quadraticCurveTo(openW * 0.82, openH * 0.92, 0, openH * 0.98);
-  ctx.quadraticCurveTo(-openW * 0.82, openH * 0.92, -openW, -openH * 0.32);
-  ctx.closePath();
+  if (opts.lipColorHex) {
+    ctx.save();
+    ctx.strokeStyle = opts.lipColorHex;
+    ctx.lineWidth = inkWidth * 2.2;
+    ctx.stroke(mouthPath);
+    ctx.restore();
+  } else if (opts.lipSkinHex) {
+    ctx.save();
+    ctx.strokeStyle = hexToRgba(opts.lipSkinHex, 0.85);
+    ctx.lineWidth = Math.max(2, inkWidth * 0.9);
+    ctx.beginPath();
+    ctx.moveTo(-openW * 0.68, openH * 0.92);
+    ctx.quadraticCurveTo(0, openH * 1.12, openW * 0.68, openH * 0.92);
+    ctx.stroke();
+    ctx.restore();
+  }
 
   ctx.fillStyle = '#26070a';
-  ctx.fill();
+  ctx.fill(mouthPath);
 
   ctx.save();
-  ctx.clip();
+  ctx.clip(mouthPath);
 
-  // Upper teeth bar
+  // Warm-cream upper teeth band
+  const teethH = Math.max(3, openH * (viseme === 'B' ? 0.54 : 0.34));
+  const teethBottom = -openH * 0.46 + teethH;
   ctx.fillStyle = '#faf5e4';
-  ctx.fillRect(
-    -openW,
-    -openH * 0.52,
-    openW * 2,
-    Math.max(3, openH * (viseme === 'B' ? 0.62 : 0.38)),
-  );
+  ctx.fillRect(-openW, -openH * 0.48, openW * 2, teethBottom + openH * 0.48);
 
-  // Subtle lower teeth tip on D
-  if (viseme === 'D') {
-    ctx.fillStyle = '#f5f0dc';
-    ctx.fillRect(-openW * 0.6, openH * 0.72, openW * 1.2, openH * 0.26);
+  ctx.strokeStyle = 'rgba(9, 9, 11, 0.38)';
+  ctx.lineWidth = Math.max(1, mw * 0.015);
+  ctx.beginPath();
+  ctx.moveTo(-openW, teethBottom);
+  ctx.lineTo(openW, teethBottom);
+  ctx.stroke();
+
+  if (viseme === 'C' || viseme === 'D') {
+    ctx.strokeStyle = 'rgba(9, 9, 11, 0.22)';
+    for (const tx of [-openW * 0.34, 0, openW * 0.34]) {
+      ctx.beginPath();
+      ctx.moveTo(tx, -openH * 0.45);
+      ctx.lineTo(tx, teethBottom);
+      ctx.stroke();
+    }
+
+    // Soft inner tongue mound deep inside lower mouth cavity (no outline stroke!)
+    ctx.fillStyle = '#b84a54';
+    ctx.beginPath();
+    ctx.ellipse(0, openH * 0.72, openW * 0.52, openH * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#cf646d';
+    ctx.beginPath();
+    ctx.ellipse(-openW * 0.08, openH * 0.62, openW * 0.24, openH * 0.14, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Tongue on C / D
-  if (viseme === 'C' || viseme === 'D') {
-    ctx.fillStyle = '#c85a62';
-    ctx.beginPath();
-    ctx.ellipse(0, openH * 0.68, openW * 0.58, openH * 0.38, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Subtle lower teeth glimpse on wide D
+  if (viseme === 'D') {
+    ctx.fillStyle = '#efe8d2';
+    ctx.fillRect(-openW * 0.55, openH * 0.78, openW * 1.1, openH * 0.22);
   }
   ctx.restore();
 
-  ctx.stroke();
+  // Stroke actual mouth cavity path (Path2D avoids path-overwrite bug)
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = inkWidth;
+  ctx.stroke(mouthPath);
   ctx.restore();
 }
 
@@ -339,7 +441,9 @@ export function drawHardRCamFrame(
         tiltRad: ma.tiltRad,
         mouthPatchHex: rig.mouthPatchHex,
         mouthShadowHex: rig.mouthShadowHex,
+        mouthStyle: mood.mouthStyle ?? rig.mouthStyle,
         lipColorHex: rig.lipColorHex,
+        lipSkinHex: rig.lipSkinHex,
         hasBeard: rig.hasBeard,
       });
     }

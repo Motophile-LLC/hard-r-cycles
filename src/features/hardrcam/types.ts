@@ -1,10 +1,12 @@
 import { withSpriteVersion } from '@/utils/spriteVersion';
 
-export const HARDRCAM_RIG_VERSION = 'v3';
+export const HARDRCAM_RIG_VERSION = 'v4';
 
 export type StudioCharacterId = 'dick' | 'v' | 'scooter' | 'dynabro';
 
 export type VisemeCode = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'X';
+
+export type StudioMouthStyle = 'gruff' | 'feminine' | 'cartoon';
 
 export interface StudioBackdropOption {
   id: string;
@@ -102,6 +104,7 @@ export interface StudioMoodOption {
   mouthAnchor: StudioMouthAnchor;
   eyeAnchors: StudioEyeAnchor[];
   skipMouthAnim?: boolean;
+  mouthStyle?: StudioMouthStyle;
 }
 
 export interface StudioCharacterRigMeta {
@@ -113,7 +116,9 @@ export interface StudioCharacterRigMeta {
   eyelidSkinHex: string;
   mouthPatchHex: string;
   mouthShadowHex: string;
+  mouthStyle: StudioMouthStyle;
   lipColorHex?: string;
+  lipSkinHex?: string;
   hasBeard?: boolean;
   skipEyeBlink?: boolean;
   moods: StudioMoodOption[];
@@ -129,9 +134,11 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Owner & Master Mechanic',
     accentHex: '#fbbf24',
     badgeBg: '#dc2626',
-    eyelidSkinHex: '#ad9484',
+    eyelidSkinHex: '#c29b83',
     mouthPatchHex: '#8d857b',
     mouthShadowHex: '#5c554e',
+    mouthStyle: 'gruff',
+    lipSkinHex: '#c69a81',
     hasBeard: true,
     moods: [
       {
@@ -139,7 +146,7 @@ export const STUDIO_CHARACTER_RIGS: Record<
         label: 'Glaring',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-glaring.png'),
         headScale: 1.0,
-        mouthAnchor: { x: 0.5, y: 0.622, w: 0.28, h: 0.105, tiltRad: 0 },
+        mouthAnchor: { x: 0.5, y: 0.625, w: 0.26, h: 0.105, tiltRad: 0 },
         eyeAnchors: [
           { x: 0.395, y: 0.415, rx: 0.085, ry: 0.042, angle: 0.08 },
           { x: 0.605, y: 0.415, rx: 0.085, ry: 0.042, angle: -0.08 },
@@ -150,6 +157,7 @@ export const STUDIO_CHARACTER_RIGS: Record<
         label: 'Smartass',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-smartass.png'),
         headScale: 1.0,
+        mouthStyle: 'cartoon',
         mouthAnchor: { x: 0.568, y: 0.595, w: 0.33, h: 0.105, tiltRad: -0.04 },
         eyeAnchors: [
           { x: 0.475, y: 0.395, rx: 0.08, ry: 0.04, angle: 0.04 },
@@ -194,6 +202,7 @@ export const STUDIO_CHARACTER_RIGS: Record<
         label: 'Stoked',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-stoked.png'),
         headScale: 1.0,
+        mouthStyle: 'cartoon',
         mouthAnchor: { x: 0.54, y: 0.615, w: 0.3, h: 0.13, tiltRad: -0.02 },
         eyeAnchors: [
           { x: 0.455, y: 0.415, rx: 0.08, ry: 0.05, angle: 0.02 },
@@ -211,6 +220,7 @@ export const STUDIO_CHARACTER_RIGS: Record<
     eyelidSkinHex: '#a27255',
     mouthPatchHex: '#8d5f49',
     mouthShadowHex: '#633f2e',
+    mouthStyle: 'feminine',
     lipColorHex: '#8b4942',
     moods: [
       {
@@ -246,6 +256,7 @@ export const STUDIO_CHARACTER_RIGS: Record<
     eyelidSkinHex: '#9d8c81',
     mouthPatchHex: '#9d8676',
     mouthShadowHex: '#735f51',
+    mouthStyle: 'cartoon',
     moods: [
       {
         id: 'clueless',
@@ -326,6 +337,7 @@ export const STUDIO_CHARACTER_RIGS: Record<
     eyelidSkinHex: '#c2967a',
     mouthPatchHex: '#c2967a',
     mouthShadowHex: '#956b50',
+    mouthStyle: 'cartoon',
     skipEyeBlink: true,
     moods: [
       {
