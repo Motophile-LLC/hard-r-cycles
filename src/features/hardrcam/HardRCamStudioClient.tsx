@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SsoSignInButtons } from '@/components/auth/SsoSignInButtons';
 import { getSupabaseBrowserAuthClient } from '@/lib/supabaseClient';
 import { preloadArAssets } from '../selfie-contest/selfieCanvasRenderer';
-import { audioLevelToViseme, HardRCamFaceTracker } from './faceTracker';
+import { HardRCamFaceTracker } from './faceTracker';
 import { drawHardRCamFrame } from './puppetRenderer';
 import {
   STUDIO_BACKDROPS,
@@ -56,11 +56,11 @@ interface LocalTakeArtifact {
 function pickSupportedVideoMime(): string {
   if (typeof MediaRecorder === 'undefined') return '';
   const candidates = [
-    'video/webm;codecs=vp8,opus',
-    'video/webm;codecs=vp9,opus',
-    'video/webm',
     'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
     'video/mp4',
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
   ];
   for (const mime of candidates) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
@@ -749,14 +749,25 @@ export function HardRCamStudioClient({
     }
   };
 
-  // Main 30fps Puppet Render + Motion Capture Loop
+  // Main 30fps Puppet Render + Stabilized Motion Capture Loop (runs only while camera is active)
   useEffect(() => {
+    if (!camActive) return;
+
     let rafId: number | null = null;
     let smoothedRoll = 0;
     let smoothedYaw = 0;
     let smoothedJaw = 0;
     let lastUiTick = 0;
     let lastAutoBlinkPerf = performance.now();
+    let lastGoodFacePerf = 0;
+    let lastGoodPose = { headRoll: 0, headYaw: 0, headPitch: 0 };
+    let blinkBaseline = 0.22;
+    let isBlinking = false;
+    let blinkHoldUntilPerf = 0;
+    let smoothedBlink = 0;
+    let currentViseme: VisemeCode = 'X';
+    let lastVisemeChangePerf = 0;
+    let xCandidateSincePerf = 0;
 
     const renderLoop = (nowPerf: number) => {
       const canvas = canvasRef.current;
@@ -782,54 +793,127 @@ export function HardRCamStudioClient({
           rms = Math.sqrt(sum / buf.length);
         }
 
-        let viseme: VisemeCode = 'X';
-        let jawOpen = 0;
-        let blinkL = 0;
-        let blinkR = 0;
-        let browUp = 0;
-        let browDown = 0;
+        const sample =
+          video && trackerRef.current
+            ? trackerRef.current.detectFrame(video, nowPerf)
+            : null;
+        const detected = Boolean(sample?.detected);
+
         let headRoll = 0;
         let headYaw = 0;
         let headPitch = 0;
-        let detected = false;
+        let browUp = 0;
+        let browDown = 0;
 
-        if (camActive && video && trackerRef.current) {
-          const sample = trackerRef.current.detectFrame(video, nowPerf);
-          if (sample?.detected) {
-            detected = true;
-            viseme = sample.viseme;
-            jawOpen = sample.jawOpen;
-            blinkL = sample.blinkL;
-            blinkR = sample.blinkR;
-            browUp = sample.browUp;
-            browDown = sample.browDown;
-            headRoll = sample.headRoll;
-            headYaw = sample.headYaw;
-            headPitch = sample.headPitch;
-            if (blinkL > 0.35 || blinkR > 0.35) {
-              lastAutoBlinkPerf = nowPerf;
-            }
-          } else if (rms > 0.025) {
-            const fallback = audioLevelToViseme(rms);
-            viseme = fallback.viseme;
-            jawOpen = fallback.jawOpen;
+        if (sample?.detected) {
+          lastGoodFacePerf = nowPerf;
+          lastGoodPose = {
+            headRoll: sample.headRoll,
+            headYaw: sample.headYaw,
+            headPitch: sample.headPitch,
+          };
+          headRoll = sample.headRoll;
+          headYaw = sample.headYaw;
+          headPitch = sample.headPitch;
+          browUp = sample.browUp;
+          browDown = sample.browDown;
+
+          // Adaptive resting-eye baseline + hysteresis blink detection
+          const rawBlinkAvg = (sample.blinkL + sample.blinkR) * 0.5;
+          if (!isBlinking && rawBlinkAvg < 0.58) {
+            blinkBaseline = blinkBaseline * 0.985 + rawBlinkAvg * 0.015;
+          }
+          if (!isBlinking && rawBlinkAvg > Math.max(0.58, blinkBaseline + 0.26)) {
+            isBlinking = true;
+            blinkHoldUntilPerf = nowPerf + 115;
+            lastAutoBlinkPerf = nowPerf;
+          } else if (
+            isBlinking &&
+            nowPerf >= blinkHoldUntilPerf &&
+            rawBlinkAvg < Math.max(0.44, blinkBaseline + 0.14)
+          ) {
+            isBlinking = false;
+          }
+        } else {
+          if (nowPerf - lastGoodFacePerf < 350) {
+            headRoll = lastGoodPose.headRoll;
+            headYaw = lastGoodPose.headYaw;
+            headPitch = lastGoodPose.headPitch;
+          }
+          if (isBlinking && nowPerf >= blinkHoldUntilPerf) {
+            isBlinking = false;
           }
         }
 
-        // Gentle automatic natural blink every ~4s if actor hasn't blinked
-        const sinceBlink = nowPerf - lastAutoBlinkPerf;
-        if (sinceBlink > 3900 && sinceBlink < 4050) {
-          blinkL = 1;
-          blinkR = 1;
-        } else if (sinceBlink >= 4050) {
+        // Gentle automatic natural blink every ~4.2s if actor hasn't blinked
+        if (!isBlinking && nowPerf - lastAutoBlinkPerf > 4200) {
+          isBlinking = true;
+          blinkHoldUntilPerf = nowPerf + 125;
           lastAutoBlinkPerf = nowPerf;
         }
 
+        const targetBlink = isBlinking ? 1 : 0;
+        smoothedBlink = smoothedBlink * 0.4 + targetBlink * 0.6;
+        if (smoothedBlink < 0.05) smoothedBlink = 0;
+        else if (smoothedBlink > 0.95) smoothedBlink = 1;
+        const blinkL = smoothedBlink;
+        const blinkR = smoothedBlink;
+
+        // Hybrid visual + audio lip-sync with asymmetric smoothing & minimum hold
+        const audioDrive = rms > 0.026 ? Math.min(0.62, (rms - 0.026) * 4.2) : 0;
+        const targetJaw = sample?.detected
+          ? Math.max(sample.jawOpen, audioDrive * 0.85)
+          : audioDrive;
+        smoothedJaw =
+          targetJaw > smoothedJaw
+            ? smoothedJaw * 0.48 + targetJaw * 0.52
+            : smoothedJaw * 0.74 + targetJaw * 0.26;
+        if (smoothedJaw < 0.02) smoothedJaw = 0;
+
+        let candidateViseme: VisemeCode;
+        if (smoothedJaw < 0.075 && audioDrive === 0) {
+          candidateViseme = 'X';
+        } else if (
+          sample?.detected &&
+          (sample.viseme === 'E' || sample.viseme === 'F') &&
+          smoothedJaw >= 0.08
+        ) {
+          candidateViseme = sample.viseme;
+        } else if (smoothedJaw >= 0.3) {
+          candidateViseme = 'D';
+        } else if (smoothedJaw >= 0.17) {
+          candidateViseme = 'C';
+        } else {
+          candidateViseme = 'B';
+        }
+
+        if (candidateViseme !== 'X') {
+          xCandidateSincePerf = 0;
+          if (currentViseme === 'X') {
+            currentViseme = candidateViseme;
+            lastVisemeChangePerf = nowPerf;
+          } else if (
+            candidateViseme !== currentViseme &&
+            nowPerf - lastVisemeChangePerf >= 65
+          ) {
+            currentViseme = candidateViseme;
+            lastVisemeChangePerf = nowPerf;
+          }
+        } else if (currentViseme !== 'X') {
+          if (xCandidateSincePerf === 0) {
+            xCandidateSincePerf = nowPerf;
+          } else if (nowPerf - xCandidateSincePerf >= 75) {
+            currentViseme = 'X';
+            lastVisemeChangePerf = nowPerf;
+            xCandidateSincePerf = 0;
+          }
+        }
+        const viseme = currentViseme;
+
         smoothedRoll = smoothedRoll * 0.72 + headRoll * 0.28;
         smoothedYaw = smoothedYaw * 0.72 + headYaw * 0.28;
-        smoothedJaw = smoothedJaw * 0.55 + jawOpen * 0.45;
 
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { alpha: false });
         if (ctx) {
           drawHardRCamFrame(ctx, 720, 1280, {
             characterId: s.characterId,
@@ -860,7 +944,7 @@ export function HardRCamStudioClient({
               viseme,
               blinkL: Number(blinkL.toFixed(3)),
               blinkR: Number(blinkR.toFixed(3)),
-              jawOpen: Number(jawOpen.toFixed(3)),
+              jawOpen: Number(smoothedJaw.toFixed(3)),
               headRoll: Number(smoothedRoll.toFixed(4)),
               headYaw: Number(smoothedYaw.toFixed(4)),
               headPitch: Number(headPitch.toFixed(4)),
@@ -887,41 +971,40 @@ export function HardRCamStudioClient({
         }
       }
 
-      if (camActive) {
-        rafId = window.requestAnimationFrame(renderLoop);
-      }
+      rafId = window.requestAnimationFrame(renderLoop);
     };
 
-    if (camActive) {
-      rafId = window.requestAnimationFrame(renderLoop);
-    } else if (canvasRef.current) {
-      const canvas = canvasRef.current;
-      if (canvas.width !== 720 || canvas.height !== 1280) {
-        canvas.width = 720;
-        canvas.height = 1280;
-      }
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        drawHardRCamFrame(ctx, 720, 1280, {
-          characterId,
-          moodId,
-          backdropId,
-          viseme: 'X',
-          jawOpen: 0,
-          blinkL: 0,
-          blinkR: 0,
-          browUp: 0,
-          browDown: 0,
-          headRoll: 0,
-          headYaw: 0,
-          showWatermark,
-        });
-      }
-    }
-
+    rafId = window.requestAnimationFrame(renderLoop);
     return () => {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
+  }, [camActive]);
+
+  // Idle canvas preview redraw when camera is off
+  useEffect(() => {
+    if (camActive || !canvasRef.current) return;
+    const canvas = canvasRef.current;
+    if (canvas.width !== 720 || canvas.height !== 1280) {
+      canvas.width = 720;
+      canvas.height = 1280;
+    }
+    const ctx = canvas.getContext('2d', { alpha: false });
+    if (ctx) {
+      drawHardRCamFrame(ctx, 720, 1280, {
+        characterId,
+        moodId,
+        backdropId,
+        viseme: 'X',
+        jawOpen: 0,
+        blinkL: 0,
+        blinkR: 0,
+        browUp: 0,
+        browDown: 0,
+        headRoll: 0,
+        headYaw: 0,
+        showWatermark,
+      });
+    }
   }, [camActive, characterId, moodId, backdropId, showWatermark, assetsTick]);
 
   const handleSaveClipToPhone = async () => {

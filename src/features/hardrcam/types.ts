@@ -127,9 +127,9 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Owner & Master Mechanic',
     accentHex: '#fbbf24',
     badgeBg: '#dc2626',
-    eyelidSkinHex: '#cfa88e',
-    mouthPatchHex: '#595551',
-    mouthShadowHex: '#33312e',
+    eyelidSkinHex: '#ad9484',
+    mouthPatchHex: '#8d857b',
+    mouthShadowHex: '#5c554e',
     hasBeard: true,
     moods: [
       {
@@ -137,7 +137,7 @@ export const STUDIO_CHARACTER_RIGS: Record<
         label: 'Glaring',
         portraitUrl: withSpriteVersion('/sprites/portraits/dick-glaring.png'),
         headScale: 1.0,
-        mouthAnchor: { x: 0.5, y: 0.612, w: 0.28, h: 0.11, tiltRad: 0 },
+        mouthAnchor: { x: 0.5, y: 0.622, w: 0.28, h: 0.105, tiltRad: 0 },
         eyeAnchors: [
           { x: 0.395, y: 0.415, rx: 0.085, ry: 0.042, angle: 0.08 },
           { x: 0.605, y: 0.415, rx: 0.085, ry: 0.042, angle: -0.08 },
@@ -206,9 +206,9 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Apparel & Merch Boss',
     accentHex: '#34d399',
     badgeBg: '#059669',
-    eyelidSkinHex: '#946247',
-    mouthPatchHex: '#946247',
-    mouthShadowHex: '#6c422c',
+    eyelidSkinHex: '#a27255',
+    mouthPatchHex: '#8d5f49',
+    mouthShadowHex: '#633f2e',
     lipColorHex: '#8b4942',
     moods: [
       {
@@ -218,8 +218,8 @@ export const STUDIO_CHARACTER_RIGS: Record<
         headScale: 1.0,
         mouthAnchor: { x: 0.34, y: 0.625, w: 0.25, h: 0.088, tiltRad: 0.02 },
         eyeAnchors: [
-          { x: 0.255, y: 0.422, rx: 0.068, ry: 0.036, angle: 0.03 },
-          { x: 0.455, y: 0.426, rx: 0.07, ry: 0.036, angle: -0.04 },
+          { x: 0.255, y: 0.445, rx: 0.072, ry: 0.044, angle: 0.03 },
+          { x: 0.455, y: 0.448, rx: 0.074, ry: 0.044, angle: -0.04 },
         ],
       },
       {
@@ -241,9 +241,9 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Shop Apprentice',
     accentHex: '#38bdf8',
     badgeBg: '#0284c7',
-    eyelidSkinHex: '#bfa997',
-    mouthPatchHex: '#bfa997',
-    mouthShadowHex: '#937b68',
+    eyelidSkinHex: '#9d8c81',
+    mouthPatchHex: '#9d8676',
+    mouthShadowHex: '#735f51',
     moods: [
       {
         id: 'clueless',
@@ -252,8 +252,8 @@ export const STUDIO_CHARACTER_RIGS: Record<
         headScale: 1.0,
         mouthAnchor: { x: 0.552, y: 0.632, w: 0.35, h: 0.105, tiltRad: -0.06 },
         eyeAnchors: [
-          { x: 0.455, y: 0.432, rx: 0.082, ry: 0.048, angle: 0 },
-          { x: 0.655, y: 0.43, rx: 0.082, ry: 0.048, angle: 0 },
+          { x: 0.455, y: 0.44, rx: 0.084, ry: 0.05, angle: 0 },
+          { x: 0.655, y: 0.438, rx: 0.084, ry: 0.05, angle: 0 },
         ],
       },
       {
@@ -263,8 +263,8 @@ export const STUDIO_CHARACTER_RIGS: Record<
         headScale: 1.0,
         mouthAnchor: { x: 0.545, y: 0.635, w: 0.34, h: 0.135, tiltRad: -0.03 },
         eyeAnchors: [
-          { x: 0.455, y: 0.418, rx: 0.085, ry: 0.055, angle: 0 },
-          { x: 0.655, y: 0.415, rx: 0.085, ry: 0.055, angle: 0 },
+          { x: 0.455, y: 0.43, rx: 0.086, ry: 0.055, angle: 0 },
+          { x: 0.655, y: 0.428, rx: 0.086, ry: 0.055, angle: 0 },
         ],
       },
       {
@@ -321,9 +321,9 @@ export const STUDIO_CHARACTER_RIGS: Record<
     roleTitle: 'Canyon Carver',
     accentHex: '#f97316',
     badgeBg: '#ea580c',
-    eyelidSkinHex: '#d49d76',
-    mouthPatchHex: '#d49b76',
-    mouthShadowHex: '#a57150',
+    eyelidSkinHex: '#c2967a',
+    mouthPatchHex: '#c2967a',
+    mouthShadowHex: '#956b50',
     skipEyeBlink: true,
     moods: [
       {

@@ -67,9 +67,9 @@ export function blendshapesToViseme(
 
   const rawBlinkL = readBlendshapeScore(categories, 'eyeBlinkLeft');
   const rawBlinkR = readBlendshapeScore(categories, 'eyeBlinkRight');
-  // Responsive blink curve: 0.14 starts eyelid drop, 0.52 = fully closed
-  const blinkL = clamp01((rawBlinkL - 0.14) / 0.38);
-  const blinkR = clamp01((rawBlinkR - 0.14) / 0.38);
+  // Pass unclipped raw blink scores so StudioClient adaptive baseline calibration works accurately
+  const blinkL = clamp01(rawBlinkL);
+  const blinkR = clamp01(rawBlinkR);
 
   const browUp = readBlendshapeScore(categories, 'browInnerUp');
   const browDown =
@@ -77,25 +77,26 @@ export function blendshapesToViseme(
       readBlendshapeScore(categories, 'browDownRight')) *
     0.5;
 
-  const effectiveOpen = Math.max(0, jawOpen - mouthClose * 0.42);
+  const effectiveOpen = Math.max(0, jawOpen - mouthClose * 0.32);
 
   let viseme: VisemeCode = 'X';
-  if (pucker > 0.45 && effectiveOpen < 0.32) {
+  if (pucker > 0.48 && effectiveOpen < 0.3) {
     viseme = 'E';
-  } else if (funnel > 0.34 && effectiveOpen >= 0.14) {
+  } else if (funnel > 0.36 && effectiveOpen >= 0.12) {
     viseme = 'E';
-  } else if (rollLower > 0.3 && upperUp > 0.14 && effectiveOpen < 0.24) {
+  } else if (rollLower > 0.34 && upperUp > 0.16 && effectiveOpen < 0.22) {
     viseme = 'F';
-  } else if (effectiveOpen >= 0.42) {
+  } else if (effectiveOpen >= 0.32) {
     viseme = 'D';
-  } else if (effectiveOpen >= 0.22) {
+  } else if (effectiveOpen >= 0.18) {
     viseme = 'C';
-  } else if (effectiveOpen >= 0.08 || smile > 0.45 || stretch > 0.38) {
+  } else if (
+    effectiveOpen >= 0.085 ||
+    (effectiveOpen >= 0.05 && (smile > 0.52 || stretch > 0.45))
+  ) {
     viseme = 'B';
-  } else if (mouthClose > 0.45 || jawOpen < 0.05) {
-    viseme = 'X';
   } else {
-    viseme = 'A';
+    viseme = 'X';
   }
 
   return { viseme, jawOpen: effectiveOpen, blinkL, blinkR, browUp, browDown };
@@ -105,10 +106,10 @@ export function audioLevelToViseme(rms: number): {
   viseme: VisemeCode;
   jawOpen: number;
 } {
-  if (rms < 0.025) return { viseme: 'X', jawOpen: 0 };
-  if (rms < 0.06) return { viseme: 'B', jawOpen: 0.18 };
-  if (rms < 0.13) return { viseme: 'C', jawOpen: 0.36 };
-  return { viseme: 'D', jawOpen: 0.62 };
+  if (rms < 0.028) return { viseme: 'X', jawOpen: 0 };
+  if (rms < 0.065) return { viseme: 'B', jawOpen: 0.16 };
+  if (rms < 0.13) return { viseme: 'C', jawOpen: 0.34 };
+  return { viseme: 'D', jawOpen: 0.58 };
 }
 
 function matrixToEuler(m: number[] | Float32Array): {
