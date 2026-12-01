@@ -1,4 +1,4 @@
-import { ArrowLeft, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Video } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { AdminDashboardClient } from '@/components/admin/AdminDashboardClient';
@@ -73,13 +73,22 @@ export default async function AdminCatalogPage() {
             </div>
           </div>
 
-          <Link
-            href="/"
-            className="flex min-h-12 items-center gap-1.5 rounded-2xl border-3 border-black bg-amber-300 px-4 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_#000] hover:bg-amber-200"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Shop Floor
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/studio"
+              className="flex min-h-12 items-center gap-1.5 rounded-2xl border-3 border-black bg-emerald-400 px-4 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_#000] hover:bg-emerald-300"
+            >
+              <Video className="h-4 w-4" aria-hidden="true" />
+              HardRCam Studio
+            </Link>
+            <Link
+              href="/"
+              className="flex min-h-12 items-center gap-1.5 rounded-2xl border-3 border-black bg-amber-300 px-4 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_#000] hover:bg-amber-200"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to Shop Floor
+            </Link>
+          </div>
         </div>
 
         {/* Interactive Auth-Gated Admin Console */}
