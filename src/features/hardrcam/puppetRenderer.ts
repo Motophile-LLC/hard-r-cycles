@@ -4,6 +4,7 @@ import { getCachedCanvasImage } from '../selfie-contest/selfieCanvasRenderer';
 import {
   STUDIO_BACKDROPS,
   STUDIO_CHARACTER_RIGS,
+  type StudioBrowAnchor,
   type StudioCharacterId,
   type StudioEyeAnchor,
   type StudioMouthAnchor,
@@ -21,6 +22,10 @@ export interface HardRCamFrameInput {
   blinkR: number;
   browUp?: number;
   browDown?: number;
+  eyeGazeX?: number;
+  eyeGazeY?: number;
+  browL?: number;
+  browR?: number;
   headRoll: number;
   headYaw: number;
   showWatermark: boolean;
@@ -314,62 +319,214 @@ export function drawEyeOverlay(
   targetW: number,
   targetH: number,
   blinkAmount: number,
-  eyelidSkinHex: string,
+  opts: {
+    eyeWhiteHex: string;
+    irisHex: string;
+    eyelidSkinHex: string;
+    gazeX?: number;
+    gazeY?: number;
+  },
 ): void {
-  if (blinkAmount < 0.22) return;
-
   const ex = drawX + targetW * eye.x;
   const ey = drawY + targetH * eye.y;
   const rx = targetW * eye.rx;
   const ry = targetH * eye.ry;
-  const closeFrac = Math.min(1, (blinkAmount - 0.22) / 0.78);
+  const gazeX = Math.max(-1, Math.min(1, opts.gazeX ?? 0));
+  const gazeY = Math.max(-1, Math.min(1, opts.gazeY ?? 0));
 
   ctx.save();
   ctx.translate(ex, ey);
   if (eye.angle) ctx.rotate(eye.angle);
 
-  // Clip strictly around the eye socket
-  ctx.beginPath();
-  ctx.ellipse(0, 0, rx * 1.04, ry * 1.06, 0, 0, Math.PI * 2);
-  ctx.clip();
-
-  if (closeFrac >= 0.72) {
-    // Full closed cartoon blink: skin fill + subtle upper lid shadow + crisp lash & crease strictly inside eye
-    ctx.fillStyle = eyelidSkinHex;
-    ctx.fillRect(-rx * 1.15, -ry * 1.15, rx * 2.3, ry * 2.3);
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
-    ctx.fillRect(-rx * 1.15, -ry * 1.1, rx * 2.3, ry * 0.75);
-
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = Math.max(2.6, rx * 0.24);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-rx * 0.92, ry * 0.04);
-    ctx.quadraticCurveTo(0, ry * 0.34, rx * 0.92, ry * 0.04);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(9, 9, 11, 0.45)';
-    ctx.lineWidth = Math.max(1.2, rx * 0.09);
-    ctx.beginPath();
-    ctx.moveTo(-rx * 0.78, -ry * 0.36);
-    ctx.quadraticCurveTo(0, -ry * 0.52, rx * 0.78, -ry * 0.36);
-    ctx.stroke();
+  // Round ellipse for big toon eyes (Scooter), crisp almond arch for narrower eyes (Dick, V)
+  const isRoundEye = ry >= rx * 0.45;
+  const eyePath = new Path2D();
+  if (isRoundEye) {
+    eyePath.ellipse(0, 0, rx, ry * 0.94, 0, 0, Math.PI * 2);
   } else {
-    // Brief transition frame into/out of blink — lash line stays safely inside clip
-    const lidY = -ry * 0.85 + closeFrac * (ry * 1.25);
-    ctx.fillStyle = eyelidSkinHex;
-    ctx.fillRect(-rx * 1.15, -ry * 1.2, rx * 2.3, lidY + ry * 1.2);
-
-    ctx.strokeStyle = '#09090b';
-    ctx.lineWidth = Math.max(2.4, rx * 0.22);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-rx * 0.92, lidY - ry * 0.08);
-    ctx.quadraticCurveTo(0, lidY + ry * 0.14, rx * 0.92, lidY - ry * 0.08);
-    ctx.stroke();
+    eyePath.moveTo(-rx, 0);
+    eyePath.quadraticCurveTo(0, -ry * 1.82, rx, 0);
+    eyePath.quadraticCurveTo(0, ry * 1.68, -rx, 0);
+    eyePath.closePath();
   }
 
+  if (blinkAmount < 0.78) {
+    ctx.fillStyle = opts.eyeWhiteHex;
+    ctx.fill(eyePath);
+
+    ctx.save();
+    ctx.clip(eyePath);
+
+    // Subtle upper-lid cast shadow across top edge of eye
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.fillRect(-rx * 1.1, -ry * 1.1, rx * 2.2, ry * 0.62);
+
+    // Live moving iris + pupil + specular catchlight
+    const ix = gazeX * rx * 0.42;
+    const iy = gazeY * ry * 0.36;
+    const irisR = Math.min(rx * 0.36, ry * (isRoundEye ? 0.56 : 0.72));
+
+    ctx.fillStyle = opts.irisHex;
+    ctx.beginPath();
+    ctx.arc(ix, iy, irisR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(9, 9, 11, 0.55)';
+    ctx.lineWidth = Math.max(1.2, irisR * 0.14);
+    ctx.stroke();
+
+    ctx.fillStyle = '#09090b';
+    ctx.beginPath();
+    ctx.arc(ix, iy, irisR * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(
+      ix - irisR * 0.28,
+      iy - irisR * 0.28,
+      Math.max(1.3, irisR * 0.24),
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp upper & lower cartoon eye outline matching eyePath
+    if (isRoundEye) {
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = Math.max(2, rx * 0.12);
+      ctx.stroke(eyePath);
+    } else {
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = Math.max(2.2, rx * 0.16);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-rx, 0);
+      ctx.quadraticCurveTo(0, -ry * 1.82, rx, 0);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(9, 9, 11, 0.75)';
+      ctx.lineWidth = Math.max(1.2, rx * 0.08);
+      ctx.beginPath();
+      ctx.moveTo(-rx, 0);
+      ctx.quadraticCurveTo(0, ry * 1.68, rx, 0);
+      ctx.stroke();
+    }
+  }
+
+  // Eyelid drop / full blink over expanded lid oval
+  if (blinkAmount >= 0.22) {
+    const closeFrac = Math.min(1, (blinkAmount - 0.22) / 0.78);
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx * 1.18, ry * 1.42, 0, 0, Math.PI * 2);
+    ctx.clip();
+
+    if (closeFrac >= 0.72) {
+      ctx.fillStyle = opts.eyelidSkinHex;
+      ctx.fillRect(-rx * 1.25, -ry * 1.48, rx * 2.5, ry * 2.96);
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+      ctx.fillRect(-rx * 1.25, -ry * 1.48, rx * 2.5, ry * 1.04);
+
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = Math.max(2.6, rx * 0.22);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-rx * 1.02, ry * 0.06);
+      ctx.quadraticCurveTo(0, ry * 0.38, rx * 1.02, ry * 0.06);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(9, 9, 11, 0.45)';
+      ctx.lineWidth = Math.max(1.2, rx * 0.09);
+      ctx.beginPath();
+      ctx.moveTo(-rx * 0.8, -ry * 0.44);
+      ctx.quadraticCurveTo(0, -ry * 0.62, rx * 0.8, -ry * 0.44);
+      ctx.stroke();
+    } else {
+      const lidY = -ry * 1.05 + closeFrac * (ry * 1.55);
+      ctx.fillStyle = opts.eyelidSkinHex;
+      ctx.fillRect(-rx * 1.25, -ry * 1.5, rx * 2.5, lidY + ry * 1.5);
+
+      ctx.strokeStyle = '#09090b';
+      ctx.lineWidth = Math.max(2.4, rx * 0.2);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-rx * 1.0, lidY - ry * 0.08);
+      ctx.quadraticCurveTo(0, lidY + ry * 0.16, rx * 1.0, lidY - ry * 0.08);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+export function drawBrowOverlay(
+  ctx: CanvasRenderingContext2D,
+  brow: StudioBrowAnchor,
+  sideIdx: number,
+  drawX: number,
+  drawY: number,
+  targetW: number,
+  targetH: number,
+  browVal: number,
+  opts: {
+    foreheadSkinHex: string;
+    browColorHex: string;
+  },
+): void {
+  const bx = drawX + targetW * brow.x;
+  const by = drawY + targetH * brow.y;
+  const bw = targetW * brow.w;
+  const bh = targetH * brow.h;
+
+  // Feathered radial forehead skin patch centered on resting brow position
+  ctx.save();
+  ctx.translate(bx, by);
+  ctx.rotate(brow.angle);
+  const safeBw = Math.max(1, bw);
+  const maskW = safeBw * 0.72;
+  const maskH = Math.max(5, bh * 2.1);
+  ctx.scale(1, maskH / maskW);
+  const maskGrad = ctx.createRadialGradient(0, 0, maskW * 0.24, 0, 0, maskW);
+  maskGrad.addColorStop(0, hexToRgba(opts.foreheadSkinHex, 0.98));
+  maskGrad.addColorStop(0.58, hexToRgba(opts.foreheadSkinHex, 0.98));
+  maskGrad.addColorStop(0.82, hexToRgba(opts.foreheadSkinHex, 0.72));
+  maskGrad.addColorStop(1, hexToRgba(opts.foreheadSkinHex, 0));
+  ctx.fillStyle = maskGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, maskW, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Live animated tapered comic-book eyebrow
+  const clamped = Math.max(-1, Math.min(1, browVal));
+  const shiftY = -clamped * targetH * 0.022;
+  const tiltDelta = (sideIdx === 0 ? 1 : -1) * (-clamped * 0.16);
+
+  ctx.save();
+  ctx.translate(bx, by + shiftY);
+  ctx.rotate(brow.angle + tiltDelta);
+
+  const innerX = sideIdx === 0 ? bw * 0.48 : -bw * 0.48;
+  const outerX = -innerX;
+  const archLift = bh * (1.2 + brow.arch * 1.8) + Math.max(0, clamped) * bh * 0.75;
+
+  const browPath = new Path2D();
+  browPath.moveTo(innerX, -bh * 0.44);
+  browPath.quadraticCurveTo(0, -archLift, outerX, bh * 0.12);
+  browPath.quadraticCurveTo(0, -archLift * 0.35 + bh * 0.42, innerX, bh * 0.44);
+  browPath.closePath();
+
+  ctx.fillStyle = opts.browColorHex;
+  ctx.fill(browPath);
+  ctx.strokeStyle = '#09090b';
+  ctx.lineWidth = Math.max(1.8, bh * 0.26);
+  ctx.lineJoin = 'round';
+  ctx.stroke(browPath);
   ctx.restore();
 }
 
@@ -448,7 +605,7 @@ export function drawHardRCamFrame(
       });
     }
 
-    // 4. Per-Mood Pixel-Calibrated Progressive Eyelids & Brows
+    // 4. Per-Mood Live Eye Gaze, Blinking Eyelids & Animated Eyebrows
     if (!rig.skipEyeBlink && mood.eyeAnchors.length >= 2) {
       const blinkStates = [input.blinkL, input.blinkR];
       mood.eyeAnchors.forEach((eye, idx) => {
@@ -460,7 +617,33 @@ export function drawHardRCamFrame(
           targetW,
           targetH,
           blinkStates[idx] ?? 0,
-          rig.eyelidSkinHex,
+          {
+            eyeWhiteHex: rig.eyeWhiteHex,
+            irisHex: rig.irisHex,
+            eyelidSkinHex: rig.eyelidSkinHex,
+            gazeX: input.eyeGazeX ?? 0,
+            gazeY: input.eyeGazeY ?? 0,
+          },
+        );
+      });
+    }
+
+    if (mood.browAnchors && mood.browAnchors.length >= 2) {
+      const browStates = [input.browL ?? 0, input.browR ?? 0];
+      mood.browAnchors.forEach((brow, idx) => {
+        drawBrowOverlay(
+          ctx,
+          brow,
+          idx,
+          drawX,
+          drawY,
+          targetW,
+          targetH,
+          browStates[idx] ?? 0,
+          {
+            foreheadSkinHex: rig.foreheadSkinHex,
+            browColorHex: rig.browColorHex,
+          },
         );
       });
     }

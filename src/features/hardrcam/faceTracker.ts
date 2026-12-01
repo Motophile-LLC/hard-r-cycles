@@ -11,6 +11,10 @@ export interface FaceTrackingSample {
   blinkR: number;
   browUp: number;
   browDown: number;
+  eyeGazeX: number;
+  eyeGazeY: number;
+  browL: number;
+  browR: number;
   headRoll: number;
   headYaw: number;
   headPitch: number;
@@ -46,6 +50,10 @@ export function blendshapesToViseme(
   blinkR: number;
   browUp: number;
   browDown: number;
+  eyeGazeX: number;
+  eyeGazeY: number;
+  browL: number;
+  browR: number;
 } {
   const jawOpen = readBlendshapeScore(categories, 'jawOpen');
   const mouthClose = readBlendshapeScore(categories, 'mouthClose');
@@ -71,13 +79,40 @@ export function blendshapesToViseme(
   const blinkL = clamp01(rawBlinkL);
   const blinkR = clamp01(rawBlinkR);
 
-  const browUp = readBlendshapeScore(categories, 'browInnerUp');
-  const browDown =
-    (readBlendshapeScore(categories, 'browDownLeft') +
-      readBlendshapeScore(categories, 'browDownRight')) *
-    0.5;
+  // Eye gaze (mirror-aligned: looking right on selfie -> +X on canvas, looking up -> -Y)
+  const lookInL = readBlendshapeScore(categories, 'eyeLookInLeft');
+  const lookOutL = readBlendshapeScore(categories, 'eyeLookOutLeft');
+  const lookUpL = readBlendshapeScore(categories, 'eyeLookUpLeft');
+  const lookDownL = readBlendshapeScore(categories, 'eyeLookDownLeft');
+  const lookInR = readBlendshapeScore(categories, 'eyeLookInRight');
+  const lookOutR = readBlendshapeScore(categories, 'eyeLookOutRight');
+  const lookUpR = readBlendshapeScore(categories, 'eyeLookUpRight');
+  const lookDownR = readBlendshapeScore(categories, 'eyeLookDownRight');
 
-  const effectiveOpen = Math.max(0, jawOpen - mouthClose * 0.32);
+  const rawGazeX = (lookInL + lookOutR - (lookOutL + lookInR)) * 0.5;
+  const eyeGazeX = Math.max(-1, Math.min(1, rawGazeX * 1.9));
+  const rawGazeY = (lookDownL + lookDownR - (lookUpL + lookUpR)) * 0.5;
+  const eyeGazeY = Math.max(-1, Math.min(1, rawGazeY * 1.7));
+
+  // Per-side eyebrow raise (+1) / furrow (-1)
+  const browInnerUp = readBlendshapeScore(categories, 'browInnerUp');
+  const browOuterUpL = readBlendshapeScore(categories, 'browOuterUpLeft');
+  const browOuterUpR = readBlendshapeScore(categories, 'browOuterUpRight');
+  const browDownL = readBlendshapeScore(categories, 'browDownLeft');
+  const browDownR = readBlendshapeScore(categories, 'browDownRight');
+  const browUp = browInnerUp;
+  const browDown = (browDownL + browDownR) * 0.5;
+
+  const browL = Math.max(
+    -1,
+    Math.min(1, (browInnerUp * 0.75 + browOuterUpL * 0.95) * 1.35 - browDownL * 1.25),
+  );
+  const browR = Math.max(
+    -1,
+    Math.min(1, (browInnerUp * 0.75 + browOuterUpR * 0.95) * 1.35 - browDownR * 1.25),
+  );
+
+  const effectiveOpen = Math.max(0, jawOpen - mouthClose * 0.28);
 
   let viseme: VisemeCode = 'X';
   if (pucker > 0.36 && effectiveOpen >= 0.06 && effectiveOpen < 0.3) {
@@ -86,20 +121,31 @@ export function blendshapesToViseme(
     viseme = 'E';
   } else if (rollLower > 0.28 && upperUp > 0.12 && effectiveOpen < 0.22) {
     viseme = 'F';
-  } else if (effectiveOpen >= 0.32) {
+  } else if (effectiveOpen >= 0.26) {
     viseme = 'D';
-  } else if (effectiveOpen >= 0.18) {
+  } else if (effectiveOpen >= 0.14) {
     viseme = 'C';
   } else if (
-    effectiveOpen >= 0.085 ||
-    (effectiveOpen >= 0.05 && (smile > 0.52 || stretch > 0.45))
+    effectiveOpen >= 0.055 ||
+    (effectiveOpen >= 0.04 && (smile > 0.52 || stretch > 0.45))
   ) {
     viseme = 'B';
   } else {
     viseme = 'X';
   }
 
-  return { viseme, jawOpen: effectiveOpen, blinkL, blinkR, browUp, browDown };
+  return {
+    viseme,
+    jawOpen: effectiveOpen,
+    blinkL,
+    blinkR,
+    browUp,
+    browDown,
+    eyeGazeX,
+    eyeGazeY,
+    browL,
+    browR,
+  };
 }
 
 export function audioLevelToViseme(rms: number): {
@@ -217,6 +263,10 @@ export class HardRCamFaceTracker {
         blinkR: 0,
         browUp: 0,
         browDown: 0,
+        eyeGazeX: 0,
+        eyeGazeY: 0,
+        browL: 0,
+        browR: 0,
         headRoll: 0,
         headYaw: 0,
         headPitch: 0,
@@ -224,8 +274,18 @@ export class HardRCamFaceTracker {
       return this.cachedSample;
     }
 
-    const { viseme, jawOpen, blinkL, blinkR, browUp, browDown } =
-      blendshapesToViseme(blendshapes);
+    const {
+      viseme,
+      jawOpen,
+      blinkL,
+      blinkR,
+      browUp,
+      browDown,
+      eyeGazeX,
+      eyeGazeY,
+      browL,
+      browR,
+    } = blendshapesToViseme(blendshapes);
     const mat = result.facialTransformationMatrixes?.[0]?.data;
     const { headRoll, headYaw, headPitch } = mat
       ? matrixToEuler(mat)
@@ -239,6 +299,10 @@ export class HardRCamFaceTracker {
       blinkR,
       browUp,
       browDown,
+      eyeGazeX,
+      eyeGazeY,
+      browL,
+      browR,
       headRoll,
       headYaw,
       headPitch,

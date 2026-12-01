@@ -759,10 +759,25 @@ export function HardRCamStudioClient({
     let smoothedRoll = 0;
     let smoothedYaw = 0;
     let smoothedJaw = 0;
+    let smoothedGazeX = 0;
+    let smoothedGazeY = 0;
+    let smoothedBrowL = 0;
+    let smoothedBrowR = 0;
+    let browBaseL = 0;
+    let browBaseR = 0;
+    let micNoiseFloor = 0.02;
     let lastUiTick = 0;
     let lastAutoBlinkPerf = performance.now();
     let lastGoodFacePerf = 0;
-    let lastGoodPose = { headRoll: 0, headYaw: 0, headPitch: 0 };
+    let lastGoodPose = {
+      headRoll: 0,
+      headYaw: 0,
+      headPitch: 0,
+      eyeGazeX: 0,
+      eyeGazeY: 0,
+      browL: 0,
+      browR: 0,
+    };
     let blinkBaseline = 0.22;
     let isBlinking = false;
     let blinkHoldUntilPerf = 0;
@@ -782,7 +797,7 @@ export function HardRCamStudioClient({
           canvas.height = 1280;
         }
 
-        // Measure mic RMS
+        // Measure mic RMS & update adaptive noise floor for fallback-only lip-sync
         let rms = 0;
         if (analyserRef.current && audioDataRef.current) {
           analyserRef.current.getByteTimeDomainData(audioDataRef.current);
@@ -794,6 +809,12 @@ export function HardRCamStudioClient({
           }
           rms = Math.sqrt(sum / buf.length);
         }
+        if (rms < micNoiseFloor + 0.09) {
+          micNoiseFloor = micNoiseFloor * 0.97 + rms * 0.03;
+        }
+        const audioThreshold = micNoiseFloor + 0.045;
+        const audioDrive =
+          rms > audioThreshold ? Math.min(0.55, (rms - audioThreshold) * 4.0) : 0;
 
         const sample =
           video && trackerRef.current
@@ -806,13 +827,33 @@ export function HardRCamStudioClient({
         let headPitch = 0;
         let browUp = 0;
         let browDown = 0;
+        let rawGazeX = 0;
+        let rawGazeY = 0;
+        let rawBrowL = 0;
+        let rawBrowR = 0;
 
         if (sample?.detected) {
+          if (Math.abs(sample.browL - browBaseL) < 0.22) {
+            browBaseL = browBaseL * 0.99 + sample.browL * 0.01;
+          }
+          if (Math.abs(sample.browR - browBaseR) < 0.22) {
+            browBaseR = browBaseR * 0.99 + sample.browR * 0.01;
+          }
+
+          rawGazeX = sample.eyeGazeX;
+          rawGazeY = sample.eyeGazeY;
+          rawBrowL = Math.max(-1, Math.min(1, sample.browL - browBaseL));
+          rawBrowR = Math.max(-1, Math.min(1, sample.browR - browBaseR));
+
           lastGoodFacePerf = nowPerf;
           lastGoodPose = {
             headRoll: sample.headRoll,
             headYaw: sample.headYaw,
             headPitch: sample.headPitch,
+            eyeGazeX: rawGazeX,
+            eyeGazeY: rawGazeY,
+            browL: rawBrowL,
+            browR: rawBrowR,
           };
           headRoll = sample.headRoll;
           headYaw = sample.headYaw;
@@ -841,6 +882,10 @@ export function HardRCamStudioClient({
             headRoll = lastGoodPose.headRoll;
             headYaw = lastGoodPose.headYaw;
             headPitch = lastGoodPose.headPitch;
+            rawGazeX = lastGoodPose.eyeGazeX;
+            rawGazeY = lastGoodPose.eyeGazeY;
+            rawBrowL = lastGoodPose.browL;
+            rawBrowR = lastGoodPose.browR;
           }
           if (isBlinking && nowPerf >= blinkHoldUntilPerf) {
             isBlinking = false;
@@ -861,15 +906,8 @@ export function HardRCamStudioClient({
         const blinkL = smoothedBlink;
         const blinkR = smoothedBlink;
 
-        // Hybrid visual + audio lip-sync with asymmetric smoothing & minimum hold
-        const audioFloor = sample?.detected ? 0.042 : 0.026;
-        const audioDrive =
-          rms > audioFloor
-            ? Math.min(0.62, (rms - audioFloor) * 4.5)
-            : 0;
-        const targetJaw = sample?.detected
-          ? Math.max(sample.jawOpen, audioDrive * 0.85)
-          : audioDrive;
+        // Pure visual lip-sync when face is tracked (immune to loud engine/background noise!)
+        const targetJaw = sample?.detected ? sample.jawOpen : audioDrive;
         smoothedJaw =
           targetJaw > smoothedJaw
             ? smoothedJaw * 0.48 + targetJaw * 0.52
@@ -877,17 +915,17 @@ export function HardRCamStudioClient({
         if (smoothedJaw < 0.02) smoothedJaw = 0;
 
         let candidateViseme: VisemeCode;
-        if (smoothedJaw < 0.075 && audioDrive === 0) {
+        if (smoothedJaw < 0.055) {
           candidateViseme = 'X';
         } else if (
           sample?.detected &&
           (sample.viseme === 'E' || sample.viseme === 'F') &&
-          smoothedJaw >= 0.08
+          smoothedJaw >= 0.055
         ) {
           candidateViseme = sample.viseme;
-        } else if (smoothedJaw >= 0.3) {
+        } else if (smoothedJaw >= 0.26) {
           candidateViseme = 'D';
-        } else if (smoothedJaw >= 0.17) {
+        } else if (smoothedJaw >= 0.14) {
           candidateViseme = 'C';
         } else {
           candidateViseme = 'B';
@@ -900,7 +938,7 @@ export function HardRCamStudioClient({
             lastVisemeChangePerf = nowPerf;
           } else if (
             candidateViseme !== currentViseme &&
-            nowPerf - lastVisemeChangePerf >= 65
+            nowPerf - lastVisemeChangePerf >= 50
           ) {
             currentViseme = candidateViseme;
             lastVisemeChangePerf = nowPerf;
@@ -908,7 +946,7 @@ export function HardRCamStudioClient({
         } else if (currentViseme !== 'X') {
           if (xCandidateSincePerf === 0) {
             xCandidateSincePerf = nowPerf;
-          } else if (nowPerf - xCandidateSincePerf >= 75) {
+          } else if (nowPerf - xCandidateSincePerf >= 50) {
             currentViseme = 'X';
             lastVisemeChangePerf = nowPerf;
             xCandidateSincePerf = 0;
@@ -918,6 +956,10 @@ export function HardRCamStudioClient({
 
         smoothedRoll = smoothedRoll * 0.72 + headRoll * 0.28;
         smoothedYaw = smoothedYaw * 0.72 + headYaw * 0.28;
+        smoothedGazeX = smoothedGazeX * 0.58 + rawGazeX * 0.42;
+        smoothedGazeY = smoothedGazeY * 0.58 + rawGazeY * 0.42;
+        smoothedBrowL = smoothedBrowL * 0.62 + rawBrowL * 0.38;
+        smoothedBrowR = smoothedBrowR * 0.62 + rawBrowR * 0.38;
 
         const ctx = canvas.getContext('2d', { alpha: false });
         if (ctx) {
@@ -931,6 +973,10 @@ export function HardRCamStudioClient({
             blinkR,
             browUp,
             browDown,
+            eyeGazeX: smoothedGazeX,
+            eyeGazeY: smoothedGazeY,
+            browL: smoothedBrowL,
+            browR: smoothedBrowR,
             headRoll: smoothedRoll,
             headYaw: smoothedYaw,
             showWatermark: s.showWatermark,
@@ -950,6 +996,10 @@ export function HardRCamStudioClient({
               viseme,
               blinkL: Number(blinkL.toFixed(3)),
               blinkR: Number(blinkR.toFixed(3)),
+              eyeGazeX: Number(smoothedGazeX.toFixed(3)),
+              eyeGazeY: Number(smoothedGazeY.toFixed(3)),
+              browL: Number(smoothedBrowL.toFixed(3)),
+              browR: Number(smoothedBrowR.toFixed(3)),
               jawOpen: Number(smoothedJaw.toFixed(3)),
               headRoll: Number(smoothedRoll.toFixed(4)),
               headYaw: Number(smoothedYaw.toFixed(4)),
@@ -1006,6 +1056,10 @@ export function HardRCamStudioClient({
         blinkR: 0,
         browUp: 0,
         browDown: 0,
+        eyeGazeX: 0,
+        eyeGazeY: 0,
+        browL: 0,
+        browR: 0,
         headRoll: 0,
         headYaw: 0,
         showWatermark,
