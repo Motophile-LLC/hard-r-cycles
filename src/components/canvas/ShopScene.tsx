@@ -5,6 +5,7 @@ import { Physics } from '@react-three/rapier';
 import { useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useGameStore } from '@/store/useGameStore';
+import { withSpriteVersion } from '@/utils/spriteVersion';
 import { useCoarsePointer } from '@/utils/useCoarsePointer';
 import { CameraRig } from './CameraRig';
 import { MechanicBillboard } from './MechanicBillboard';
@@ -99,7 +100,9 @@ function BreakerPanel() {
 export function ShopScene() {
   const breakerBlown = useGameStore((s) => s.breakerBlown);
   const isTouch = useCoarsePointer();
-  const stageBackdropTex = useShopBackgroundTexture('/backgrounds/shop-stage-wide.jpg');
+  const stageBackdropTex = useShopBackgroundTexture(
+    withSpriteVersion('/backgrounds/shop-stage-wide.jpg'),
+  );
   const concreteFloorTex = useMemo(() => getConcreteFloorTexture(), []);
 
   return (

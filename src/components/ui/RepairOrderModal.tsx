@@ -12,6 +12,7 @@ import {
 import { useShopStore } from '@/store/useShopStore';
 import type { RepairOrderRecord } from '@/types/game';
 import type { UnlockedReward } from '@/types/shop';
+import { withSpriteVersion } from '@/utils/spriteVersion';
 
 const LOCAL_STORAGE_KEY = 'hardr_repair_orders_v1';
 
@@ -251,7 +252,7 @@ export function RepairOrderModal() {
       {/* Service Counter Banner */}
       <div className="relative mb-3 h-20 w-full overflow-hidden rounded-2xl border-3 border-black bg-stone-900 shadow-[4px_4px_0px_#000]">
         <Image
-          src="/backgrounds/service-counter.jpg"
+          src={withSpriteVersion('/backgrounds/service-counter.jpg')}
           alt="Hard R Cycles Service Counter"
           fill
           className="object-cover object-[50%_20%]"

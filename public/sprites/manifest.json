@@ -586,5 +586,88 @@
       "width": 132,
       "height": 128
     }
+  },
+  "backgrounds": {
+    "exterior-storefront": {
+      "frame": "/backgrounds/exterior-storefront.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "exterior"
+    },
+    "service-counter": {
+      "frame": "/backgrounds/service-counter.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "service-counter"
+    },
+    "interior-bay": {
+      "frame": "/backgrounds/interior-bay.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "service-bays"
+    },
+    "shop-stage-wide": {
+      "frame": "/backgrounds/shop-stage-wide.jpg",
+      "width": 1376,
+      "height": 768,
+      "masterWidth": 1376,
+      "masterHeight": 768,
+      "aspect": "16:9",
+      "zone": "stage-wide"
+    },
+    "apparel-racks": {
+      "frame": "/backgrounds/apparel-racks.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "apparel-racks"
+    },
+    "parts-tv-lounge": {
+      "frame": "/backgrounds/parts-tv-lounge.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "parts-tv-lounge"
+    },
+    "lift-track-bagger": {
+      "frame": "/backgrounds/lift-track-bagger.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "bay-lift-track-bagger"
+    },
+    "lift-bigwheel-bagger": {
+      "frame": "/backgrounds/lift-bigwheel-bagger.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "bay-lift-bigwheel-bagger"
+    },
+    "lift-club-dyna": {
+      "frame": "/backgrounds/lift-club-dyna.jpg",
+      "width": 768,
+      "height": 1376,
+      "masterWidth": 768,
+      "masterHeight": 1376,
+      "aspect": "9:16",
+      "zone": "bay-lift-club-dyna"
+    }
   }
 }

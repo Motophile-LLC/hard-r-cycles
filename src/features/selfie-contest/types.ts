@@ -22,6 +22,11 @@ export type SelfieBackdropId =
   | 'showroom_wood'
   | 'exterior_shop'
   | 'shop_stage'
+  | 'apparel_racks'
+  | 'parts_tv_lounge'
+  | 'lift_track_bagger'
+  | 'lift_bigwheel_bagger'
+  | 'lift_club_dyna'
   | 'neon_night';
 
 export type ArInkStyle = 'classic' | 'bold' | 'heavy';

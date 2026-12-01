@@ -8,6 +8,7 @@ import { useGameStore } from '@/store/useGameStore';
 import { useShopStore } from '@/store/useShopStore';
 import type { RepairOrderRecord } from '@/types/game';
 import { shopAudio } from '@/utils/audio';
+import { withSpriteVersion } from '@/utils/spriteVersion';
 
 const noopSubscribe = () => () => {};
 const getDefaultTutorialSnapshot = () =>
@@ -67,7 +68,7 @@ export function ClockInModal() {
       >
         <div className="relative mb-3 h-28 w-full overflow-hidden rounded-2xl border-3 border-black bg-stone-900 shadow-[4px_4px_0px_#000]">
           <Image
-            src="/backgrounds/exterior-storefront.jpg"
+            src={withSpriteVersion('/backgrounds/exterior-storefront.jpg')}
             alt="Hard R Cycles Storefront"
             fill
             className="object-cover object-[50%_22%]"
