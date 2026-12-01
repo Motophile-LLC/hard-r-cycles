@@ -6,6 +6,8 @@ import {
   STUDIO_CHARACTER_RIGS,
 } from '@/features/hardrcam/types';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'HardRCam Character Booth',
   description: 'Live phone puppet camera booth for Hard R Toons.',

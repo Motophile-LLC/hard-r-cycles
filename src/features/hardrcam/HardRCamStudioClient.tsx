@@ -25,6 +25,7 @@ import { preloadArAssets } from '../selfie-contest/selfieCanvasRenderer';
 import { HardRCamFaceTracker } from './faceTracker';
 import { drawHardRCamFrame } from './puppetRenderer';
 import {
+  HARDRCAM_RIG_VERSION,
   STUDIO_BACKDROPS,
   STUDIO_CHARACTER_RIGS,
   type StudioCharacterId,
@@ -458,6 +459,7 @@ export function HardRCamStudioClient({
 
       const track: StudioMotionTrack = {
         version: 1,
+        rigVersion: HARDRCAM_RIG_VERSION,
         sessionId: s.session?.id ?? null,
         roomCode: s.session?.room_code ?? 'SOLO-VAULT',
         episodeSlug: s.session?.episode_slug ?? 'Solo_Social',
@@ -860,7 +862,11 @@ export function HardRCamStudioClient({
         const blinkR = smoothedBlink;
 
         // Hybrid visual + audio lip-sync with asymmetric smoothing & minimum hold
-        const audioDrive = rms > 0.026 ? Math.min(0.62, (rms - 0.026) * 4.2) : 0;
+        const audioFloor = sample?.detected ? 0.042 : 0.026;
+        const audioDrive =
+          rms > audioFloor
+            ? Math.min(0.62, (rms - audioFloor) * 4.5)
+            : 0;
         const targetJaw = sample?.detected
           ? Math.max(sample.jawOpen, audioDrive * 0.85)
           : audioDrive;
@@ -1088,9 +1094,14 @@ export function HardRCamStudioClient({
               Lobby
             </Link>
             <div>
-              <p className="text-[10px] font-black uppercase text-zinc-600">
-                {session ? `ROOM: ${session.room_code}` : 'SOLO VAULT MODE'}
-              </p>
+              <div className="flex items-center gap-1.5">
+                <p className="text-[10px] font-black uppercase text-zinc-600">
+                  {session ? `ROOM: ${session.room_code}` : 'SOLO VAULT MODE'}
+                </p>
+                <span className="rounded border border-black bg-emerald-300 px-1 py-0 text-[9px] font-black uppercase text-black">
+                  RIG {HARDRCAM_RIG_VERSION.toUpperCase()}
+                </span>
+              </div>
               <h1 className="text-sm font-black uppercase sm:text-base">
                 HardRCam • {rig.displayName}
               </h1>

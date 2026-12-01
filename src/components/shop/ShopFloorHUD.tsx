@@ -375,9 +375,9 @@ export function ShopFloorHUD() {
     <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-2 sm:p-4">
       {/* Top Dealership Header + Contextual Back-Out Strip */}
       <div className="flex flex-col gap-1.5">
-        <header className="flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
-          <div className="pointer-events-auto flex shrink-0 items-center gap-2 rounded-xl border-3 border-black bg-zinc-900/95 px-2 py-1 shadow-[3px_3px_0px_#000] sm:rounded-2xl sm:px-2.5 sm:py-1.5 sm:shadow-[4px_4px_0px_#000]">
-            <div className="relative h-7 w-12 shrink-0 overflow-hidden rounded-md border border-zinc-700 bg-black sm:h-8 sm:w-16">
+        <header className="flex flex-wrap items-center justify-between gap-1.5 lg:flex-nowrap lg:gap-2">
+          <div className="pointer-events-auto order-1 flex shrink-0 items-center gap-2 rounded-xl border-3 border-black bg-zinc-900/95 px-2 py-1 shadow-[3px_3px_0px_#000] sm:rounded-2xl sm:px-2.5 sm:py-1.5 sm:shadow-[4px_4px_0px_#000]">
+            <div className="relative h-7 w-11 shrink-0 overflow-hidden rounded-md border border-zinc-700 bg-black sm:h-8 sm:w-14">
               <Image
                 src="/brand/hard-r-cycles-logo.svg"
                 alt="Hard R Cycles"
@@ -385,87 +385,22 @@ export function ShopFloorHUD() {
                 className="object-contain"
               />
             </div>
-            <div className="hidden sm:block">
+            <div className="hidden md:block">
               <p className="text-xs font-black uppercase tracking-wider text-white">
                 Hard R Cycles
               </p>
-              <p className="text-[10px] font-bold text-amber-300">
+              <p className="hidden text-[10px] font-bold text-amber-300 xl:block">
                 Drag to orbit • Pinch or scroll to zoom • Tap Staff, Racks or Bays
               </p>
             </div>
           </div>
 
-          <div className="pointer-events-auto flex flex-nowrap items-center gap-1 sm:gap-2">
-            <div className="hidden items-center gap-1.5 rounded-xl border-3 border-black bg-emerald-300 px-2.5 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] md:flex">
-              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-700" />
-              <span>{displayedTechCount} Techs On Clock</span>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => {
-                trackShopEvent('atlas_open', { source: 'header_hud' }, authAccessToken);
-                useShopStore.getState().setOpenDrawer('ATLAS');
-              }}
-              aria-label={`Open Shop Wall Atlas with ${atlasTotalPins} pinned riders`}
-              className="flex cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-emerald-200 px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-emerald-300 sm:gap-1.5 sm:px-2.5"
-            >
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-900" aria-hidden="true" />
-              <span className="hidden sm:inline">Atlas</span>
-              <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-emerald-300">
-                {atlasTotalPins}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                trackShopEvent(
-                  'selfie_station_open',
-                  { source: 'header_hud' },
-                  authAccessToken,
-                );
-                useShopStore.getState().openSelfieStation();
-              }}
-              aria-label="Open Selfie Contest Station"
-              className="flex cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-sky-200 px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-sky-300 sm:gap-1.5 sm:px-2.5"
-            >
-              <Camera className="h-3.5 w-3.5 shrink-0 text-sky-900" aria-hidden="true" />
-              <span className="hidden sm:inline">Selfies</span>
-              {(selfieWinnerSummary?.approvedCount ?? 0) > 0 ? (
-                <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-sky-300">
-                  {selfieWinnerSummary?.approvedCount}
-                </span>
-              ) : null}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                trackShopEvent(
-                  'skit_tv_open',
-                  { source: 'header_hud', tab: 'skit' },
-                  authAccessToken,
-                );
-                useShopStore.getState().openSkitTv('skit');
-              }}
-              aria-label="Open Shop TV & Weekly Mad-Libs Skit Board"
-              className="flex cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-rose-300 px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-rose-200 sm:gap-1.5 sm:px-2.5"
-            >
-              <Tv className="h-3.5 w-3.5 shrink-0 text-rose-950" aria-hidden="true" />
-              <span className="hidden sm:inline">Shop TV</span>
-              {(shopTvSummary?.episodeCount ?? 0) > 0 ? (
-                <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-rose-300">
-                  {shopTvSummary?.episodeCount}
-                </span>
-              ) : null}
-            </button>
-
+          <div className="pointer-events-auto order-2 flex shrink-0 items-center gap-1 sm:gap-1.5 lg:order-3">
             <button
               type="button"
               onClick={() => useShopStore.getState().setOpenDrawer('CART')}
               aria-label={`Open shopping cart with ${cartCount} items`}
-              className="flex cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-amber-400 px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-300 sm:gap-1.5 sm:px-2.5"
+              className="flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-amber-400 px-2 py-1 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-300 sm:gap-1.5 sm:px-2.5"
             >
               <Image
                 src={withSpriteVersion('/sprites/ui/icon-cart.png')}
@@ -486,7 +421,7 @@ export function ShopFloorHUD() {
               onClick={() => useShopStore.getState().toggleSfx()}
               aria-label={hasHydrated && !sfxEnabled ? 'Unmute shop audio' : 'Mute shop audio'}
               title={hasHydrated && !sfxEnabled ? 'Unmute shop audio' : 'Mute shop audio'}
-              className="flex cursor-pointer items-center justify-center rounded-xl border-3 border-black bg-white p-1.5 text-black shadow-[3px_3px_0px_#000] hover:bg-zinc-200 sm:p-2"
+              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-3 border-black bg-white text-black shadow-[3px_3px_0px_#000] hover:bg-zinc-200"
             >
               {hasHydrated && !sfxEnabled ? (
                 <VolumeX className="h-4 w-4 text-red-600" aria-hidden="true" />
@@ -499,7 +434,7 @@ export function ShopFloorHUD() {
               type="button"
               onClick={() => useShopStore.getState().setAccountModalOpen(true)}
               aria-label={authAccessToken ? 'Open Rider Account & Garage' : 'Sign in with Google or Apple'}
-              className={`flex cursor-pointer items-center gap-1 rounded-xl border-3 border-black px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] sm:gap-1.5 sm:px-2.5 ${
+              className={`flex min-h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black px-2 py-1 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] sm:gap-1.5 sm:px-2.5 ${
                 authAccessToken
                   ? 'bg-emerald-300 hover:bg-emerald-200'
                   : 'bg-white hover:bg-amber-100'
@@ -508,7 +443,7 @@ export function ShopFloorHUD() {
               {authAccessToken ? (
                 <>
                   <UserCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="max-w-[68px] truncate sm:max-w-[96px]">
+                  <span className="max-w-[72px] truncate sm:max-w-[96px]">
                     {userProfile?.mechanic_handle || userProfile?.display_name || 'Garage'}
                   </span>
                 </>
@@ -524,15 +459,82 @@ export function ShopFloorHUD() {
               href="/admin"
               title={isAdminUser ? 'Open Admin Console' : 'Admin Console'}
               aria-label="Open Catalog & Fulfillment Admin"
-              className={`flex items-center justify-center gap-1 rounded-xl border-3 border-black p-1.5 text-black shadow-[3px_3px_0px_#000] sm:p-2 ${
+              className={`flex min-h-9 items-center justify-center gap-1 rounded-xl border-3 border-black text-black shadow-[3px_3px_0px_#000] ${
                 isAdminUser
-                  ? 'bg-emerald-300 px-2 text-[11px] font-black uppercase hover:bg-emerald-200 sm:px-2.5'
-                  : 'bg-white hover:bg-zinc-200'
+                  ? 'h-9 w-9 bg-emerald-300 text-[11px] font-black uppercase hover:bg-emerald-200 md:w-auto md:px-2.5'
+                  : 'h-9 w-9 bg-white hover:bg-zinc-200'
               }`}
             >
-              <Settings className="h-4 w-4" aria-hidden="true" />
+              <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
               {isAdminUser ? <span className="hidden md:inline">Admin</span> : null}
             </Link>
+          </div>
+
+          <div className="pointer-events-auto order-3 grid w-full grid-cols-3 gap-1.5 lg:order-2 lg:ml-auto lg:flex lg:w-auto lg:items-center lg:gap-1.5">
+            <div className="hidden items-center gap-1.5 rounded-xl border-3 border-black bg-emerald-300 px-2.5 py-1.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] xl:flex">
+              <span className="inline-block h-2 w-2 animate-pulse rounded-full bg-emerald-700" />
+              <span>{displayedTechCount} Techs On Clock</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                trackShopEvent('atlas_open', { source: 'header_hud' }, authAccessToken);
+                useShopStore.getState().setOpenDrawer('ATLAS');
+              }}
+              aria-label={`Open Shop Wall Atlas with ${atlasTotalPins} pinned riders`}
+              className="flex min-h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-xl border-3 border-black bg-emerald-200 px-2 py-1 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-emerald-300 sm:gap-1.5 sm:px-2.5 lg:w-auto"
+            >
+              <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-900" aria-hidden="true" />
+              <span>Atlas</span>
+              <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-emerald-300">
+                {atlasTotalPins}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                trackShopEvent(
+                  'selfie_station_open',
+                  { source: 'header_hud' },
+                  authAccessToken,
+                );
+                useShopStore.getState().openSelfieStation();
+              }}
+              aria-label="Open Selfie Contest Station"
+              className="flex min-h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-xl border-3 border-black bg-sky-200 px-2 py-1 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-sky-300 sm:gap-1.5 sm:px-2.5 lg:w-auto"
+            >
+              <Camera className="h-3.5 w-3.5 shrink-0 text-sky-900" aria-hidden="true" />
+              <span>Selfies</span>
+              {(selfieWinnerSummary?.approvedCount ?? 0) > 0 ? (
+                <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-sky-300">
+                  {selfieWinnerSummary?.approvedCount}
+                </span>
+              ) : null}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                trackShopEvent(
+                  'skit_tv_open',
+                  { source: 'header_hud', tab: 'skit' },
+                  authAccessToken,
+                );
+                useShopStore.getState().openSkitTv('skit');
+              }}
+              aria-label="Open Shop TV & Weekly Mad-Libs Skit Board"
+              className="flex min-h-9 w-full cursor-pointer items-center justify-center gap-1 rounded-xl border-3 border-black bg-rose-300 px-2 py-1 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-rose-200 sm:gap-1.5 sm:px-2.5 lg:w-auto"
+            >
+              <Tv className="h-3.5 w-3.5 shrink-0 text-rose-950" aria-hidden="true" />
+              <span>Shop TV</span>
+              {(shopTvSummary?.episodeCount ?? 0) > 0 ? (
+                <span className="rounded-md bg-black px-1.5 py-0.5 text-[10px] text-rose-300">
+                  {shopTvSummary?.episodeCount}
+                </span>
+              ) : null}
+            </button>
           </div>
         </header>
 

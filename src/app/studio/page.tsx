@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { HardRCamLobbyClient } from '@/features/hardrcam/HardRCamLobbyClient';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'HardRCam Studio',
   description:

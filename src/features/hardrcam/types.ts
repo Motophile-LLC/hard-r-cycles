@@ -1,5 +1,7 @@
 import { withSpriteVersion } from '@/utils/spriteVersion';
 
+export const HARDRCAM_RIG_VERSION = 'v3';
+
 export type StudioCharacterId = 'dick' | 'v' | 'scooter' | 'dynabro';
 
 export type VisemeCode = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'X';
@@ -362,6 +364,7 @@ export interface StudioMotionFrame {
 
 export interface StudioMotionTrack {
   version: 1;
+  rigVersion?: string;
   sessionId: string | null;
   roomCode: string;
   episodeSlug: string;
