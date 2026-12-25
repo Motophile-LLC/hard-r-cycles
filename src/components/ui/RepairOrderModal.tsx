@@ -1,9 +1,11 @@
 'use client';
 
-import { ArrowLeft, Award, CheckCircle2, Copy, Gift, RotateCcw, ShoppingCart, Trophy } from 'lucide-react';
+import { ArrowLeft, Award, CheckCircle2, Copy, Flame, Gift, RotateCcw, ShoppingCart, Trophy } from 'lucide-react';
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { computeRankBadge, FALLBACK_LEADERBOARD } from '@/data/shiftJobs';
+import { CHARACTER_MODELS, type StuntArenaId } from '@/data/modelRegistry';
+import { useStuntStore } from '@/features/stunt-lot/useStuntStore';
 import {
   computeActualHours,
   computeEfficiencyRating,
@@ -47,6 +49,11 @@ export function RepairOrderModal() {
   const flatRateScore = useGameStore((s) => s.flatRateScore);
   const jobsCompleted = useGameStore((s) => s.jobsCompleted);
   const extraBoltOutcome = useGameStore((s) => s.extraBoltOutcome);
+  const shiftJobs = useGameStore((s) => s.shiftJobs);
+  const currentJobIndex = useGameStore((s) => s.currentJobIndex);
+  const shiftMode = useGameStore((s) => s.shiftMode);
+  const bestStreak = useGameStore((s) => s.bestStreak);
+  const recentUnlockedCharacters = useGameStore((s) => s.recentUnlockedCharacters);
 
   const dialogRef = useRef<HTMLDialogElement>(null);
   const submittedForShiftRef = useRef(false);
@@ -76,6 +83,22 @@ export function RepairOrderModal() {
           : efficiency >= 90
             ? 5
             : 0;
+
+  const lastJob = shiftJobs[Math.min(currentJobIndex, shiftJobs.length - 1)] ?? shiftJobs[0];
+  const lastJobBikeName = lastJob?.bikeName ?? 'Your Bike';
+
+  const earnedStuntBuff =
+    jobsCompleted >= 1 && efficiency >= 95
+      ? shopDamageTotal <= 150
+        ? 'tuned_engine'
+        : 'fresh_tires'
+      : null;
+
+  useEffect(() => {
+    if (isOpen && earnedStuntBuff) {
+      useStuntStore.getState().setTuningBuff(earnedStuntBuff);
+    }
+  }, [isOpen, earnedStuntBuff]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -337,6 +360,20 @@ export function RepairOrderModal() {
             </div>
           ) : null}
 
+          {recentUnlockedCharacters.length > 0 ? (
+            <div className="rounded-2xl border-3 border-black bg-gradient-to-r from-emerald-300 via-amber-200 to-emerald-300 px-3.5 py-2.5 text-black shadow-[4px_4px_0px_#000]">
+              <p className="text-[11px] font-black uppercase tracking-wider text-emerald-950">
+                NEW TECH UNLOCKED!
+              </p>
+              <p className="mt-0.5 text-xs font-extrabold">
+                {recentUnlockedCharacters
+                  .map((cid) => `${CHARACTER_MODELS[cid].displayName} (${CHARACTER_MODELS[cid].roleTitle})`)
+                  .join(', ')}{' '}
+                — now playable in the Service Bay &amp; Stunt Lot!
+              </p>
+            </div>
+          ) : null}
+
           {/* Metrics Grid */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="rounded-xl border-3 border-black bg-white p-3">
@@ -444,6 +481,53 @@ export function RepairOrderModal() {
                 {claimError}
               </p>
             ) : null}
+
+            <div className="mt-3 flex flex-col gap-2 rounded-2xl border-3 border-black bg-orange-100 p-3 text-black">
+              <div>
+                <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-black uppercase text-orange-800">
+                  <span>{earnedStuntBuff ? 'Stunt Lot Buff Unlocked' : 'Test Ride Ready'}</span>
+                  {shiftMode === 'endless' ? (
+                    <span className="rounded bg-black px-1.5 py-0.5 text-[9px] text-amber-300">
+                      ENDLESS RUSH
+                    </span>
+                  ) : null}
+                  {bestStreak >= 2 ? (
+                    <span className="rounded bg-orange-400 px-1.5 py-0.5 text-[9px] text-black">
+                      BEST STREAK {bestStreak}X
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-xs font-bold">
+                  {earnedStuntBuff === 'tuned_engine'
+                    ? `Tuned Engine (+15% Torque) loaded on ${lastJobBikeName} — pick any track:`
+                    : earnedStuntBuff === 'fresh_tires'
+                      ? `Fresh Tires (+20% Wheelie Stability) loaded on ${lastJobBikeName} — pick any track:`
+                      : `Take ${lastJobBikeName} straight out to any track:`}
+                </p>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'stunt_lot', label: 'Stunt Lot', cls: 'bg-orange-400 hover:bg-orange-300' },
+                    { id: 'flat_track', label: 'Dirt Track', cls: 'bg-amber-300 hover:bg-amber-200' },
+                    { id: 'laguna_seca', label: 'Nashville GP', cls: 'bg-sky-400 hover:bg-sky-300' },
+                  ] as Array<{ id: StuntArenaId; label: string; cls: string }>
+                ).map((arena) => (
+                  <button
+                    key={arena.id}
+                    type="button"
+                    onClick={() => {
+                      useGameStore.getState().startRideOutToArena(arena.id, 'shift_end');
+                      dialogRef.current?.close();
+                    }}
+                    className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-black px-2 py-1.5 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_#000] ${arena.cls}`}
+                  >
+                    <Flame className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{arena.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       ) : (

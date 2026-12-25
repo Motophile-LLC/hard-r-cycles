@@ -13,7 +13,7 @@ export function GameCanvas() {
     <div className="touch-hold-surface relative h-full w-full overflow-hidden">
       <Canvas
         shadows="percentage"
-        dpr={isTouch ? [1, 1.5] : [1, 2]}
+        dpr={isTouch ? [1, 1.5] : [1, 1.75]}
         camera={{ position: [0.15, 4.35, 7.65], fov: 42, near: 0.1, far: 60 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >

@@ -1,13 +1,80 @@
 'use client';
 
-import { Outlines } from '@react-three/drei';
+import { Outlines, useGLTF } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { SOCKET_10MM_GLB, SOCKET_10MM_READY } from '@/data/modelRegistry';
 import { useGameStore } from '@/store/useGameStore';
+import { applyHardRCelMaterial, TOON_GRADIENT_MAP } from '@/utils/celShader';
+import { ModelErrorBoundary } from './ModelErrorBoundary';
 import { SafeHtml as Html } from './SafeHtml';
-import { TOON_GRADIENT_MAP } from './ToonMaterial';
+
+function ProceduralSocket10mm() {
+  return (
+    <group rotation={[Math.PI / 2, 0, 0]}>
+      {/* Chunky chrome 6-point hex socket body */}
+      <mesh castShadow raycast={() => null}>
+        <cylinderGeometry args={[0.135, 0.135, 0.28, 6]} />
+        <meshToonMaterial
+          color="#e2e8f0"
+          gradientMap={TOON_GRADIENT_MAP}
+          emissive="#38bdf8"
+          emissiveIntensity={0.42}
+        />
+        <Outlines thickness={0.036} color="#0284c7" />
+      </mesh>
+      {/* Knurled grip band */}
+      <mesh position={[0, -0.05, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.141, 0.141, 0.06, 12]} />
+        <meshToonMaterial color="#94a3b8" gradientMap={TOON_GRADIENT_MAP} />
+        <Outlines thickness={0.015} color="#111111" />
+      </mesh>
+      {/* Recessed dark hex bore */}
+      <mesh position={[0, 0.138, 0]} raycast={() => null}>
+        <cylinderGeometry args={[0.075, 0.075, 0.016, 6]} />
+        <meshBasicMaterial color="#0f172a" />
+      </mesh>
+      {/* Square drive end bore */}
+      <mesh position={[0, -0.138, 0]} raycast={() => null}>
+        <boxGeometry args={[0.082, 0.016, 0.082]} />
+        <meshBasicMaterial color="#0f172a" />
+      </mesh>
+    </group>
+  );
+}
+
+function Socket10mmGlbInner() {
+  const gltf = useGLTF(SOCKET_10MM_GLB);
+  const cloned = useMemo(() => gltf.scene.clone(true), [gltf.scene]);
+
+  useEffect(() => {
+    const dispose = applyHardRCelMaterial(cloned, {
+      preserveTransparent: true,
+      addEdgeOutlines: true,
+      outlineColor: '#0284c7',
+      castShadow: true,
+      receiveShadow: true,
+    });
+    return dispose;
+  }, [cloned]);
+
+  return <primitive object={cloned} />;
+}
+
+function Socket10mmMesh() {
+  const fallback = <ProceduralSocket10mm />;
+  if (!SOCKET_10MM_READY) return fallback;
+
+  return (
+    <ModelErrorBoundary modelId="10mm_socket" modelKind="prop" fallback={fallback}>
+      <Suspense fallback={fallback}>
+        <Socket10mmGlbInner />
+      </Suspense>
+    </ModelErrorBoundary>
+  );
+}
 
 export function SocketHunt3D() {
   const activeHazard = useGameStore((s) => s.activeHazard);
@@ -50,12 +117,12 @@ export function SocketHunt3D() {
 
   return (
     <group>
-      {/* Fixed shop floor + portrait-friendly perimeter bumpers so socket stays visible on phones */}
+      {/* Fixed shop floor + perimeter bumpers aligned with the real 3D back wall (Z = -2.55) */}
       <RigidBody type="fixed" restitution={0.65} friction={0.3}>
         <CuboidCollider args={[6.5, 0.2, 5.5]} position={[0, -0.2, 0]} />
         <CuboidCollider args={[0.2, 1.5, 4.5]} position={[-2.15, 1.2, 0.4]} />
         <CuboidCollider args={[0.2, 1.5, 4.5]} position={[2.45, 1.2, 0.4]} />
-        <CuboidCollider args={[6.0, 1.5, 0.2]} position={[0, 1.2, -3.4]} />
+        <CuboidCollider args={[6.0, 1.5, 0.2]} position={[0, 1.2, -2.1]} />
         <CuboidCollider args={[6.0, 1.5, 0.2]} position={[0, 1.2, 2.6]} />
       </RigidBody>
 
@@ -90,18 +157,19 @@ export function SocketHunt3D() {
                 <sphereGeometry args={[0.62, 12, 12]} />
                 <meshBasicMaterial transparent opacity={0} depthWrite={false} />
               </mesh>
-              <mesh castShadow rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.14, 0.14, 0.28, 10]} />
-                <meshToonMaterial color="#e2e8f0" gradientMap={TOON_GRADIENT_MAP} emissive="#38bdf8" emissiveIntensity={0.45} />
-                <Outlines thickness={0.04} color="#0284c7" />
-              </mesh>
+              <Socket10mmMesh />
             </group>
           </RigidBody>
 
           <group ref={beaconRef} position={[-1.8, 1.9, 0.45]}>
             <mesh rotation={[Math.PI, 0, 0]}>
               <coneGeometry args={[0.15, 0.28, 6]} />
-              <meshToonMaterial color="#38bdf8" gradientMap={TOON_GRADIENT_MAP} emissive="#0284c7" emissiveIntensity={0.6} />
+              <meshToonMaterial
+                color="#38bdf8"
+                gradientMap={TOON_GRADIENT_MAP}
+                emissive="#0284c7"
+                emissiveIntensity={0.6}
+              />
               <Outlines thickness={0.035} color="#111111" />
             </mesh>
             <Html center position={[0, 0.42, 0]} zIndexRange={[18, 0]}>

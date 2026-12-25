@@ -1,7 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-let cachedClient: SupabaseClient | null | undefined;
-let cachedAuthClient: SupabaseClient | null | undefined;
+let cachedServerClient: SupabaseClient | null | undefined;
+
+const globalForSupabase = globalThis as typeof globalThis & {
+  __hardrSupabaseBrowserClient?: SupabaseClient | null;
+};
 
 function readPublicEnv(): { url: string; key: string } | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
@@ -13,41 +16,45 @@ function readPublicEnv(): { url: string; key: string } | null {
 }
 
 export function getSupabaseClient(): SupabaseClient | null {
-  if (cachedClient !== undefined) {
-    return cachedClient;
+  if (typeof window !== 'undefined') {
+    return getSupabaseBrowserAuthClient();
+  }
+
+  if (cachedServerClient !== undefined) {
+    return cachedServerClient;
   }
 
   const env = readPublicEnv();
   if (!env) {
-    cachedClient = null;
+    cachedServerClient = null;
     return null;
   }
 
-  cachedClient = createClient(env.url, env.key, {
+  cachedServerClient = createClient(env.url, env.key, {
     auth: {
       persistSession: false,
       autoRefreshToken: false,
     },
   });
 
-  return cachedClient;
+  return cachedServerClient;
 }
 
 export function getSupabaseBrowserAuthClient(): SupabaseClient | null {
   if (typeof window === 'undefined') {
     return getSupabaseClient();
   }
-  if (cachedAuthClient !== undefined) {
-    return cachedAuthClient;
+  if (globalForSupabase.__hardrSupabaseBrowserClient !== undefined) {
+    return globalForSupabase.__hardrSupabaseBrowserClient;
   }
 
   const env = readPublicEnv();
   if (!env) {
-    cachedAuthClient = null;
+    globalForSupabase.__hardrSupabaseBrowserClient = null;
     return null;
   }
 
-  cachedAuthClient = createClient(env.url, env.key, {
+  globalForSupabase.__hardrSupabaseBrowserClient = createClient(env.url, env.key, {
     auth: {
       flowType: 'pkce',
       persistSession: true,
@@ -56,5 +63,5 @@ export function getSupabaseBrowserAuthClient(): SupabaseClient | null {
     },
   });
 
-  return cachedAuthClient;
+  return globalForSupabase.__hardrSupabaseBrowserClient;
 }

@@ -61,6 +61,15 @@ export const metadata: Metadata = {
       'Walk the 3D cartoon Hard R Cycles floor, shop biker tees & Hard R Originals, and wrench through Flat Rate Panic.',
     images: ['/brand/og-card.png'],
   },
+  appleWebApp: {
+    capable: true,
+    title: 'Hard R Cycles',
+    statusBarStyle: 'black-translucent',
+  },
+  icons: {
+    icon: '/brand/hard-r-cycles-logo.png',
+    apple: '/brand/hard-r-cycles-logo.png',
+  },
   robots: {
     index: true,
     follow: true,

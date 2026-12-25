@@ -39,6 +39,10 @@ export function normalizeCustomerMemoryRow(
       0,
       Math.min(300, Number(Number(row.flat_rate_high_score ?? 0).toFixed(2)) || 0),
     ),
+    stunt_high_score: Math.max(
+      0,
+      Math.min(500000, Math.floor(Number(row.stunt_high_score ?? 0) || 0)),
+    ),
     loiter_kick_count: Math.max(
       0,
       Math.floor(Number(row.loiter_kick_count ?? 0) || 0),
@@ -362,6 +366,43 @@ export async function recordDiagnosticInCustomerMemory(
   if (error) {
     if (!isMissingTableError(error)) {
       console.warn('[npc-memory] diagnostic update error:', error.message);
+    }
+    return existing;
+  }
+
+  return normalizeCustomerMemoryRow(updated as Record<string, unknown>);
+}
+
+export async function recordStuntRunInCustomerMemory(
+  adminDb: SupabaseClient,
+  params: { userId: string; totalScore: number },
+): Promise<CustomerMemoryRecord | null> {
+  if (!params.userId) return null;
+
+  const existing = await ensureCustomerMemoryRow(adminDb, params.userId);
+  if (!existing) return null;
+
+  const safeScore = Math.max(
+    0,
+    Math.min(500000, Math.floor(Number(params.totalScore) || 0)),
+  );
+  if (safeScore <= (existing.stunt_high_score ?? 0)) {
+    return existing;
+  }
+
+  const { data: updated, error } = await adminDb
+    .from('customer_memory')
+    .update({
+      stunt_high_score: safeScore,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('user_id', params.userId)
+    .select('*')
+    .single();
+
+  if (error) {
+    if (!isMissingTableError(error) && error.code !== '42703') {
+      console.warn('[npc-memory] stunt score update error:', error.message);
     }
     return existing;
   }

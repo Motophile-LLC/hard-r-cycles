@@ -834,3 +834,82 @@ function resolveStaffReplyCore(
     quickReplies: QUICK_REPLIES[staffId],
   };
 }
+
+type BailRoastKey = 'v' | 'dick' | 'scooter' | 'ty' | 'tech';
+
+const DICK_BAIL_ROASTS: Record<BailRoastKey, string[]> = {
+  dick: [
+    'Oof—my own shop insurance just tripled. Get up and walk it off!',
+    'At least I didn’t drop a 10mm while sliding across the concrete.',
+    'Keep eating pavement like that and we’re billing labor to your spine.',
+  ],
+  v: [
+    'Hey! Careful with that leather jacket—that merch comes straight outta retail inventory!',
+    'Looked real clean till gravity collected its flat rate.',
+    'Another yard-sale like that and I’m putting you back on hat folding.',
+  ],
+  scooter: [
+    'Scooter! That fairing cost more than your entire paycheck this month!',
+    'Did you forget to torque the axle again, kid?! Sweep that up!',
+    'Watch Ty out back on #261 and take notes before you headbutt the asphalt again!',
+  ],
+  ty: [
+    'Walk it off, #261—respect the send! Shake the dust and put it back on the rear tire.',
+    'Even legends scrape a bag too deep once in a while. Forever sending it!',
+    'Good thing that #261 rig is built tough. Get back up there and run the strip again.',
+  ],
+  tech: [
+    'Hey, leave the yard-sales to Scooter! Get back on the throttle and show Ty you’ve got balance.',
+    'That’s coming outta flat-rate hours if you bend the bars.',
+    'You’re supposed to chase #261 down the wheelie strip, not inspect the asphalt up close!',
+  ],
+};
+
+const V_BAIL_ROASTS: Record<BailRoastKey, string[]> = {
+  dick: [
+    'Smooth move, boss. Want me to put ice on your ego or grab the floor broom?',
+    'And you lecture Scooter about safety? Cute landing.',
+    'Dick, if you scratch that tank paint, you’re buffing it till midnight.',
+  ],
+  v: [
+    'Okay, scuffing my boots on the kicker lip was NOT part of the lookbook.',
+    'Note to self: skip the backflip when nobody’s filming for TikTok.',
+    'Still looked sharper eating asphalt than Dick does standing still.',
+  ],
+  scooter: [
+    'Somebody grab a spatula—Scooter’s hugging the concrete again.',
+    'Aww, you tried! Maybe stick to rolling Burnout Pit donuts before chasing #261.',
+    'Three bails and counting, kid—want me to call your mom or the tow truck?',
+  ],
+  ty: [
+    'Huge send, #261! Shake it off—nobody in this lot touches your wheelie game anyway.',
+    'Still the smoothest rider out back. Hop back on that teal #261 and rip it!',
+    'Okay, 10/10 commitment on that landing. Respect, Ty.',
+  ],
+  tech: [
+    'Smooth move, wrench-slinger. Try watching how Ty keeps the front end up.',
+    'Hope you brought extra Advil in your toolbox for that landing.',
+    'Looks like somebody forgot to check their own tire pressure before launching.',
+  ],
+};
+
+/**
+ * Zero-API rotating roast bark generator for Back Stunt Lot wipeouts.
+ */
+export function getStuntBailRoastBark(
+  riderId: string,
+  bailCount: number,
+): { speaker: 'dick' | 'v'; text: string } {
+  let roastKey: BailRoastKey = 'tech';
+  if (riderId === 'v' || riderId === 'dick' || riderId === 'scooter' || riderId === 'ty') {
+    roastKey = riderId;
+  }
+  const useV = bailCount % 2 === 0;
+  const speaker: 'dick' | 'v' = useV ? 'v' : 'dick';
+  const pool = useV ? V_BAIL_ROASTS[roastKey] : DICK_BAIL_ROASTS[roastKey];
+  const idx = Math.max(0, bailCount) % pool.length;
+  return {
+    speaker,
+    text: pool[idx],
+  };
+}

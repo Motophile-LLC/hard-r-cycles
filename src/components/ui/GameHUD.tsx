@@ -15,6 +15,12 @@ import {
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { HOTSPOT_LABELS, TOOL_MAP, TOOLS, getJobPacing } from '@/data/shiftJobs';
+import {
+  BIKE_MODELS,
+  getShopBuddyMeta,
+  type StuntArenaId,
+} from '@/data/modelRegistry';
+import { useStuntStore } from '@/features/stunt-lot/useStuntStore';
 import { isTutorialTraining, useGameStore } from '@/store/useGameStore';
 import { useShopStore } from '@/store/useShopStore';
 import { shopAudio } from '@/utils/audio';
@@ -35,13 +41,21 @@ export function GameHUD() {
   const activeHazard = useGameStore((s) => s.activeHazard);
   const torquePhase = useGameStore((s) => s.torquePhase);
   const torqueActive = useGameStore((s) => s.torqueActive);
+  const testFireActive = useGameStore((s) => s.testFireActive);
   const wiringActive = useGameStore((s) => s.wiringActive);
+  const shiftMode = useGameStore((s) => s.shiftMode);
+  const wrenchStreak = useGameStore((s) => s.wrenchStreak);
   const breakerBlown = useGameStore((s) => s.breakerBlown);
   const buddyActive = useGameStore((s) => s.buddy.active);
+  const buddyCharacterId = useGameStore((s) => s.buddy.characterId);
   const buddyLine = useGameStore((s) => s.buddy.line);
   const buddyPatience = useGameStore((s) => Math.ceil(s.buddy.patience * 2) / 2);
+  const buddyMeta = getShopBuddyMeta(buddyCharacterId);
   const tutorialStep = useGameStore((s) => s.tutorialStep);
   const toasts = useGameStore((s) => s.toasts);
+  const bayAnimKind = useGameStore((s) => s.bayAnim.kind);
+  const bayAnimTargetArena = useGameStore((s) => s.bayAnim.targetArenaId);
+  const pendingRideOutLaunch = useGameStore((s) => s.pendingRideOutLaunch);
 
   const [sfxMuted, setSfxMuted] = useState(false);
   const [musicMuted, setMusicMuted] = useState(false);
@@ -49,6 +63,23 @@ export function GameHUD() {
 
   const job = shiftJobs[currentJobIndex] ?? shiftJobs[0];
   const step = job.steps[currentStepIndex];
+
+  // Cross-store handoff when the 3D ride-out animation completes (avoids circular store imports)
+  useEffect(() => {
+    if (!pendingRideOutLaunch) return;
+    const { arenaId, bikeSprite, characterId, buff, source } = pendingRideOutLaunch;
+    useStuntStore.getState().setBikeId(bikeSprite);
+    useStuntStore.getState().setCharacterId(characterId);
+    useStuntStore.getState().setArenaId(arenaId);
+    useStuntStore.getState().setTuningBuff(buff);
+    if (source === 'job_test_ride') {
+      useGameStore.getState().beginJobTestRide();
+    } else {
+      useGameStore.getState().returnToClockIn();
+    }
+    useGameStore.getState().consumePendingRideOutLaunch();
+    useShopStore.getState().enterStuntLot({ bike: bikeSprite, rider: characterId });
+  }, [pendingRideOutLaunch]);
 
   // Global keyboard shortcuts (1-6 tools, Space torque/hold, E dismiss buddy)
   useEffect(() => {
@@ -66,7 +97,18 @@ export function GameHUD() {
         return;
       }
 
-      if (state.phase !== 'playing') return;
+      if (state.phase === 'job_complete') {
+        if (e.code === 'Space') {
+          e.preventDefault();
+        }
+        if ((e.key === 'n' || e.key === 'N') && !e.repeat && state.jobCompleteTimer >= 1.0) {
+          e.preventDefault();
+          state.startRollOffToNextJob();
+        }
+        return;
+      }
+
+      if (state.phase !== 'playing' || state.bayAnim.kind !== 'idle') return;
 
       if (e.key >= '1' && e.key <= '6') {
         const idx = Number(e.key) - 1;
@@ -87,7 +129,13 @@ export function GameHUD() {
       }
 
       if (e.code === 'Space') {
+        if (state.testFireActive) return;
         if (state.torqueActive) {
+          const isDegreaseNow =
+            state.activeHazard !== 'BOLT_STRIPPED' &&
+            step?.interactionType === 'hold' &&
+            step?.requiredTool !== 'propane_torch';
+          if (isDegreaseNow) return;
           e.preventDefault();
           if (!e.repeat) {
             state.attemptTorqueStop();
@@ -142,7 +190,7 @@ export function GameHUD() {
   const buddyPatiencePct = Math.max(0, Math.min(100, (buddyPatience / buddyMaxPatience) * 100));
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-4">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-4 [@media(max-height:520px)]:p-1.5">
       {/* Frenzy Border Vignette */}
       {frenzyActive ? (
         <div className="pointer-events-none fixed inset-0 animate-pulse border-8 border-red-500/80 shadow-[inset_0_0_80px_rgba(239,68,68,0.45)]" />
@@ -185,7 +233,7 @@ export function GameHUD() {
                 </span>
               ) : buddyActive ? (
                 <span className="flex items-center gap-1 text-orange-700">
-                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> Tap Chatty Buddy to clear the bay!
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> Tap {buddyMeta.displayName} to clear the bay!
                 </span>
               ) : (
                 <>
@@ -203,6 +251,11 @@ export function GameHUD() {
                   <span className="underline decoration-2 underline-offset-2">
                     {HOTSPOT_LABELS[step.hotspot]}
                   </span>
+                  {requiredToolId === 'torque_wrench' && !inTraining && activeHazard === 'NONE' ? (
+                    <span className="hidden rounded bg-red-100 px-1 py-0.5 text-[9px] font-black text-red-700 md:inline">
+                      or [2] Impact Shortcut
+                    </span>
+                  ) : null}
                 </>
               )}
             </div>
@@ -253,13 +306,19 @@ export function GameHUD() {
           </div>
 
           {/* Damage & Score */}
-          <div className="pointer-events-auto rounded-2xl border-3 border-black bg-amber-100 px-2 py-1 text-black shadow-[4px_4px_0px_#111] sm:border-4 sm:px-2.5 sm:py-1.5">
-            <p className="max-w-[74px] truncate text-[9px] font-black uppercase text-zinc-600 sm:max-w-none">
-              {mechanicName}
+          <div className="pointer-events-auto rounded-2xl border-3 border-black bg-amber-100 px-2 py-1 text-black shadow-[4px_4px_0px_#111] sm:border-4 sm:px-2.5 sm:py-1.5 [@media(max-height:520px)]:border-2 [@media(max-height:520px)]:px-2 [@media(max-height:520px)]:py-0.5">
+            <p className="flex items-center gap-1 max-w-[96px] truncate text-[9px] font-black uppercase text-zinc-600 sm:max-w-none">
+              <span className="truncate">{mechanicName}</span>
+              {wrenchStreak >= 2 ? (
+                <span className="rounded bg-orange-400 px-1 text-[8px] font-black text-black">
+                  🔥{wrenchStreak}X
+                </span>
+              ) : null}
             </p>
             <div className="flex items-baseline gap-1.5">
               <span className="text-xs font-black text-red-700 sm:text-sm">
                 ${shopDamageTotal.toFixed(0)}
+                {shiftMode === 'endless' ? '/1000' : ''}
               </span>
               <span className="text-[10px] font-extrabold text-zinc-700 sm:text-[11px]">
                 {flatRateScore}p
@@ -360,7 +419,10 @@ export function GameHUD() {
             <div className="mt-2.5 grid grid-cols-[1fr_80px] items-center gap-2.5 rounded-xl border-3 border-black bg-white p-2 sm:mt-3 sm:grid-cols-[1fr_92px] sm:gap-3 sm:p-2.5">
               <div className="relative h-20 w-full sm:h-28 [@media(max-height:500px)]:h-16">
                 <Image
-                  src={`/sprites/bikes/${job.bikeSprite}.png`}
+                  src={
+                    (job.bikeModelId ? BIKE_MODELS[job.bikeModelId]?.iconSrc : undefined) ??
+                    `/sprites/bikes/${job.bikeSprite}.png`
+                  }
                   alt={job.bikeName}
                   fill
                   className="object-contain"
@@ -402,20 +464,91 @@ export function GameHUD() {
         </div>
       ) : null}
 
-      {/* Job Complete Rubber Stamp Overlay */}
-      {phase === 'job_complete' ? (
-        <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center">
-          <div className="-rotate-6 rounded-2xl border-4 border-black bg-emerald-400 px-8 py-5 text-center text-black shadow-[10px_10px_0px_#000]">
-            <p className="text-xs font-black uppercase tracking-widest">REPAIR ORDER COMPLETE</p>
-            <h2 className="text-3xl font-black uppercase">FLAGGED +{job.billedHours.toFixed(1)} HRS!</h2>
-            <p className="mt-1 text-sm font-extrabold">Rolling next bike onto the lift...</p>
+      {/* Job Complete + Mandatory 3-Arena Test Ride Launchpad */}
+      {phase === 'job_complete' && bayAnimKind === 'idle' ? (() => {
+        const isLastStandardJob =
+          shiftMode === 'standard' && currentJobIndex >= shiftJobs.length - 1;
+        const launchJobTestRide = (arenaId: StuntArenaId) => {
+          useGameStore.getState().startRideOutToArena(arenaId, 'job_test_ride');
+        };
+
+        return (
+          <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px]">
+            <div className="max-h-[90dvh] w-[min(94dvw,500px)] overflow-y-auto rounded-2xl border-4 border-black bg-amber-50 p-4 text-center text-black shadow-[10px_10px_0px_#000] sm:p-5">
+              <p className="inline-block rounded-lg border-2 border-black bg-emerald-400 px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider text-black">
+                REPAIR ORDER COMPLETE • +{job.billedHours.toFixed(1)} HRS
+              </p>
+              <h2 className="mt-2 text-xl font-black uppercase leading-tight sm:text-2xl">
+                Test Ride {job.bikeName}!
+              </h2>
+              <p className="mt-1 text-xs font-bold text-zinc-700">
+                {shopDamageTotal <= 150
+                  ? 'Tuned Engine (+15% Torque) loaded — pick any track to shake it down!'
+                  : 'Fresh Tires (+20% Wheelie Stability) loaded — pick any track to shake it down!'}
+              </p>
+
+              <div className="mt-3.5 grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => launchJobTestRide('stunt_lot')}
+                  className="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-3 border-black bg-orange-400 px-2 py-2.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-orange-300 active:translate-y-0.5"
+                >
+                  <Flame className="h-4 w-4" aria-hidden="true" />
+                  <span>Stunt Lot</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => launchJobTestRide('flat_track')}
+                  className="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-3 border-black bg-amber-300 px-2 py-2.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200 active:translate-y-0.5"
+                >
+                  <Zap className="h-4 w-4" aria-hidden="true" />
+                  <span>Dirt Track</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => launchJobTestRide('laguna_seca')}
+                  className="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-3 border-black bg-sky-400 px-2 py-2.5 text-xs font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-sky-300 active:translate-y-0.5"
+                >
+                  <Wrench className="h-4 w-4" aria-hidden="true" />
+                  <span>Nashville GP</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => useGameStore.getState().startRollOffToNextJob()}
+                className="mt-3 w-full cursor-pointer rounded-xl border-2 border-black bg-white py-2 text-xs font-black uppercase text-black hover:bg-zinc-100"
+              >
+                {isLastStandardJob ? 'Skip Test Ride → Finish Shift [N]' : 'Skip Test Ride → Next Bike [N]'}
+              </button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        );
+      })() : null}
 
       {/* Bottom Action Banner + Tool Belt Stack */}
       <div className="flex flex-col items-center gap-1.5 sm:gap-2">
-        {phase === 'playing' && !torqueActive && !wiringActive && step ? (
+        {bayAnimKind === 'ride_out' ? (
+          <div className="pointer-events-none flex min-h-[44px] items-center justify-center rounded-2xl border-4 border-black bg-orange-400 px-5 py-2 text-center text-sm font-black uppercase tracking-wide text-black shadow-[5px_5px_0px_#000]">
+            ROLLING OUT TO{' '}
+            {bayAnimTargetArena === 'flat_track'
+              ? 'DIRT TRACK'
+              : bayAnimTargetArena === 'laguna_seca'
+                ? 'NASHVILLE GP'
+                : 'STUNT LOT'}
+            ...
+          </div>
+        ) : bayAnimKind === 'roll_on' ? (
+          <div className="pointer-events-none flex min-h-[40px] items-center justify-center rounded-2xl border-3 border-black bg-emerald-300 px-4 py-1.5 text-center text-xs font-black uppercase tracking-wide text-black shadow-[4px_4px_0px_#000]">
+            ROLLING BIKE ONTO LIFT...
+          </div>
+        ) : bayAnimKind === 'roll_off_next' ? (
+          <div className="pointer-events-none flex min-h-[40px] items-center justify-center rounded-2xl border-3 border-black bg-amber-300 px-4 py-1.5 text-center text-xs font-black uppercase tracking-wide text-black shadow-[4px_4px_0px_#000]">
+            LOWERING LIFT — NEXT BIKE...
+          </div>
+        ) : null}
+
+        {bayAnimKind === 'idle' && phase === 'playing' && !torqueActive && !testFireActive && !wiringActive && step ? (
           <div className="pointer-events-auto w-full max-w-md sm:w-auto sm:max-w-none">
             {breakerBlown ? (
               <button
@@ -431,7 +564,7 @@ export function GameHUD() {
               </div>
             ) : buddyActive ? (
               <>
-                {/* Mobile Portrait: Readable Comic Speech Popup Card for Dyna Bro */}
+                {/* Mobile Portrait: Readable Comic Speech Popup Card for Active Shop Buddy */}
                 <button
                   type="button"
                   onClick={() => useGameStore.getState().dismissBuddy()}
@@ -439,8 +572,8 @@ export function GameHUD() {
                 >
                   <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 border-black bg-amber-200">
                     <Image
-                      src="/sprites/portraits/dynabro.png"
-                      alt="Dyna Bro"
+                      src={buddyMeta.portraitSrc}
+                      alt={buddyMeta.displayName}
                       fill
                       className="object-contain object-top"
                     />
@@ -448,7 +581,7 @@ export function GameHUD() {
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-center justify-between gap-2">
                       <span className="text-[11px] font-black uppercase tracking-wide text-orange-700">
-                        DYNA BRO
+                        {buddyMeta.displayName.toUpperCase()}
                       </span>
                       <span className="rounded bg-black px-2 py-0.5 text-[10px] font-black uppercase text-amber-300">
                         TAP TO SHOO
@@ -472,7 +605,7 @@ export function GameHUD() {
                   onClick={() => useGameStore.getState().dismissBuddy()}
                   className="hidden min-h-[44px] animate-bounce cursor-pointer items-center justify-center rounded-2xl border-4 border-black bg-orange-400 px-4 py-2 text-center text-sm font-black uppercase text-black shadow-[5px_5px_0px_#000] md:flex [@media(orientation:portrait)]:hidden"
                 >
-                  🗣️ CHATTY BUDDY! Click Him or Click Here [E] to SHOO!
+                  🗣️ {buddyMeta.displayName.toUpperCase()} IN THE BAY! Click or Click Here [E] to SHOO!
                 </button>
               </>
             ) : requiredTool && equippedTool !== requiredToolId ? (
@@ -493,8 +626,8 @@ export function GameHUD() {
           </div>
         ) : null}
 
-        {/* Bottom Tool Belt Bar (2x3 thumb grid on mobile portrait, horizontal bar on sm+/landscape) */}
-        <div className="pointer-events-auto mx-auto grid w-full max-w-md grid-cols-3 gap-1.5 rounded-2xl border-4 border-black bg-zinc-900/95 p-1.5 shadow-[6px_6px_0px_#000] sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:items-center sm:justify-center sm:gap-1 md:flex-nowrap [@media(max-height:500px)]:flex [@media(max-height:500px)]:w-auto [@media(max-height:500px)]:max-w-full">
+        {/* Bottom Tool Belt Bar (2x3 thumb grid on mobile portrait, slim horizontal bar on sm+/landscape) */}
+        <div className="pointer-events-auto mx-auto grid w-full max-w-md grid-cols-3 gap-1.5 rounded-2xl border-4 border-black bg-zinc-900/95 p-1.5 shadow-[6px_6px_0px_#000] sm:flex sm:w-auto sm:max-w-full sm:flex-wrap sm:items-center sm:justify-center sm:gap-1 md:flex-nowrap [@media(max-height:520px)]:flex [@media(max-height:520px)]:w-auto [@media(max-height:520px)]:max-w-full [@media(max-height:520px)]:border-2 [@media(max-height:520px)]:p-1">
           {TOOLS.map((tool) => {
             const isSelected = equippedTool === tool.id;
             const isNeeded = requiredToolId === tool.id;
@@ -574,7 +707,7 @@ export function GameHUD() {
             <span className="font-black text-black">2. Tap the Glowing Bike Part [Space]:</span> Tap the bouncing beacon on the bike (or tap the green Step 2 banner) to start the work mini-game.
           </li>
           <li>
-            <span className="font-black text-black">3. Beat the Mini-Game:</span> Stop the Torque Bar needle inside the green zone, hold Propane/Brake Kleen to 100%, or match 4 wire colors before the battery fuse blows.
+            <span className="font-black text-black">3. Beat the Mini-Game:</span> Stop the Torque Bar in green (★ Gold Bullseye = <span className="font-black">+2s &amp; Streaks</span>!), swipe/tap all 4 grime spots with Brake Kleen, feather the Propane Torch inside Cherry-Red, or match 4 wire colors before the fuse blows. Feeling brave? Try <span className="font-black">[2] Impact Gun</span> on a Torque step for a sketchy shortcut!
           </li>
           <li>
             <span className="font-black text-black">4. Clear Shop Hazards:</span> Shoo Chatty Buddies with <span className="font-black">[E]</span>, click escaped 10mm sockets on the floor (dodge oil puddles!), and reset the wall Breaker Box if the lights go out.

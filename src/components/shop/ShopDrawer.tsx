@@ -39,6 +39,7 @@ const RACK_TABS: { id: RackFilter; label: string }[] = [
 
 const FREE_SHIPPING_THRESHOLD = 125;
 const FLAT_SHIPPING_COST = 9.95;
+const DEFAULT_MERCH_LOGO = '/brand/hard-r-cycles-logo.png';
 
 function ProductCatalogCard({
   product,
@@ -53,6 +54,9 @@ function ProductCatalogCard({
   const [selectedSize, setSelectedSize] = useState(defaultSize);
   const [selectedColor, setSelectedColor] = useState(defaultColor);
   const [addedPulse, setAddedPulse] = useState(false);
+  const initialImg = product.image_url?.trim() || DEFAULT_MERCH_LOGO;
+  const [imgSrc, setImgSrc] = useState(initialImg);
+  const isDefaultLogo = imgSrc === DEFAULT_MERCH_LOGO;
   const isDirectStripe =
     product.checkout_mode === 'stripe_diy' || product.checkout_mode === 'stripe_pod';
 
@@ -60,7 +64,7 @@ function ProductCatalogCard({
     addToCart({
       handle: product.handle,
       title: product.title,
-      image_url: product.image_url,
+      image_url: imgSrc,
       unitPrice: product.price_min,
       size: selectedSize,
       color: selectedColor,
@@ -78,8 +82,18 @@ function ProductCatalogCard({
           : 'border-black bg-white'
       }`}
     >
-      <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border-2 border-black bg-zinc-100">
-        <Image src={product.image_url} alt={product.title} fill className="object-cover" />
+      <div
+        className={`relative h-24 w-24 shrink-0 overflow-hidden rounded-xl border-2 border-black ${
+          isDefaultLogo ? 'bg-black' : 'bg-zinc-100'
+        }`}
+      >
+        <Image
+          src={imgSrc}
+          alt={product.title}
+          fill
+          onError={() => setImgSrc(DEFAULT_MERCH_LOGO)}
+          className={isDefaultLogo ? 'object-contain p-1.5' : 'object-cover'}
+        />
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-start justify-between gap-1.5">
@@ -512,17 +526,24 @@ export function ShopDrawer() {
                   </button>
                 </div>
               ) : (
-                cart.map((item) => (
+                cart.map((item) => {
+                  const cartImg = item.image_url?.trim() || DEFAULT_MERCH_LOGO;
+                  const isCartDefaultLogo = cartImg === DEFAULT_MERCH_LOGO;
+                  return (
                   <div
                     key={`${item.handle}-${item.size}-${item.color}`}
                     className="flex gap-3 rounded-2xl border-3 border-black bg-white p-3 shadow-[3px_3px_0px_#000]"
                   >
-                    <div className="relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border-2 border-black bg-zinc-100">
+                    <div
+                      className={`relative h-18 w-18 shrink-0 overflow-hidden rounded-xl border-2 border-black ${
+                        isCartDefaultLogo ? 'bg-black' : 'bg-zinc-100'
+                      }`}
+                    >
                       <Image
-                        src={item.image_url}
+                        src={cartImg}
                         alt={item.title}
                         fill
-                        className="object-cover"
+                        className={isCartDefaultLogo ? 'object-contain p-1' : 'object-cover'}
                       />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -590,7 +611,8 @@ export function ShopDrawer() {
                       </div>
                     </div>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
 

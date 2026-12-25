@@ -197,6 +197,40 @@ class ShopAudioEngine {
     });
   }
 
+  public playVtwinRev(rpmNorm = 0.7): void {
+    const clamped = Math.max(0.2, Math.min(1, rpmNorm));
+    const base = 78 + clamped * 115;
+    for (let i = 0; i < 4; i++) {
+      const off = i * (0.075 - clamped * 0.02);
+      const startFreq = base * (i % 2 === 0 ? 1.0 : 1.12);
+      this.playTone(startFreq, startFreq * (1.28 + clamped * 0.25), 0.11, 'sawtooth', 0.28, 'sfx', off);
+      this.playTone(startFreq * 0.5, startFreq * 0.62, 0.1, 'triangle', 0.22, 'sfx', off);
+    }
+    this.playNoise(0.22, 620 + clamped * 780, 'bandpass', 0.24, 0.02);
+  }
+
+  public playBackfire(): void {
+    this.playNoise(0.14, 480, 'lowpass', 0.45, 0);
+    this.playTone(190, 58, 0.22, 'sawtooth', 0.36, 'sfx', 0);
+    this.playNoise(0.09, 920, 'bandpass', 0.32, 0.14);
+    this.playTone(140, 48, 0.18, 'triangle', 0.28, 'sfx', 0.14);
+  }
+
+  public playHydraulicLift(direction: 'up' | 'down' = 'up'): void {
+    if (direction === 'up') {
+      // Electric hydraulic pump hum rising + mechanical safety latch click
+      this.playNoise(0.55, 420, 'bandpass', 0.14, 0);
+      this.playTone(95, 165, 0.58, 'triangle', 0.22, 'sfx', 0);
+      this.playTone(190, 290, 0.52, 'sawtooth', 0.08, 'sfx', 0.04);
+      this.playTone(860, 420, 0.06, 'square', 0.16, 'sfx', 0.62);
+    } else {
+      // Pneumatic air-release hiss + soft cushioned floor thud
+      this.playNoise(0.46, 2200, 'highpass', 0.18, 0);
+      this.playNoise(0.32, 680, 'bandpass', 0.12, 0.08);
+      this.playTone(135, 58, 0.18, 'triangle', 0.24, 'sfx', 0.44);
+    }
+  }
+
   public setRadioTempo(multiplier: number): void {
     this.radioTempo = Math.max(0.7, Math.min(1.85, multiplier));
   }

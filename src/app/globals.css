@@ -11,6 +11,12 @@
   }
 }
 
+@media (pointer: coarse) and (max-height: 520px) {
+  :root {
+    --target-size: 32px;
+  }
+}
+
 html,
 body {
   overscroll-behavior: none;

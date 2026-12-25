@@ -34,6 +34,7 @@ export interface CustomerMemoryRecord {
   last_diagnosed_bike: string | null;
   last_symptom: string | null;
   flat_rate_high_score: number;
+  stunt_high_score?: number;
   loiter_kick_count: number;
   created_at: string;
   updated_at: string;

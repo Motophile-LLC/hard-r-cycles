@@ -1,6 +1,7 @@
 'use client';
 
 import { Canvas } from '@react-three/fiber';
+import dynamic from 'next/dynamic';
 import { Suspense, useRef } from 'react';
 import { useLiveBayPresence } from '@/hooks/useLiveBayPresence';
 import { useShopStore } from '@/store/useShopStore';
@@ -8,6 +9,11 @@ import { useCoarsePointer } from '@/utils/useCoarsePointer';
 import { DealershipScene } from './DealershipScene';
 import { SafeHtmlHost } from './SafeHtml';
 import { ShopScene } from './ShopScene';
+
+const StuntLotScene = dynamic(
+  () => import('@/features/stunt-lot/StuntLotScene').then((m) => m.StuntLotScene),
+  { ssr: false },
+);
 
 export function UnifiedShopCanvas() {
   const isTouch = useCoarsePointer();
@@ -88,9 +94,9 @@ export function UnifiedShopCanvas() {
       }}
     >
       <Canvas
-        shadows="percentage"
-        dpr={isTouch ? [1, 1.5] : [1, 2]}
-        camera={{ position: [9.4, 11.2, 13.6], fov: 35, near: 0.1, far: 85 }}
+        shadows
+        dpr={isTouch ? [1, 1.25] : [1, 1.5]}
+        camera={{ position: [10.6, 12.2, 15.4], fov: 35, near: 0.1, far: 280 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
         onPointerMissed={() => {
           if (useShopStore.getState().viewMode !== 'FLOOR') return;
@@ -103,7 +109,13 @@ export function UnifiedShopCanvas() {
         }}
       >
         <Suspense fallback={null}>
-          {viewMode === 'GAME_BAY' ? <ShopScene /> : <DealershipScene />}
+          {viewMode === 'GAME_BAY' ? (
+            <ShopScene />
+          ) : viewMode === 'STUNT_LOT' ? (
+            <StuntLotScene />
+          ) : (
+            <DealershipScene />
+          )}
         </Suspense>
       </Canvas>
       <SafeHtmlHost />

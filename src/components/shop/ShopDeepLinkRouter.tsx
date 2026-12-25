@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { parseSelfieCharacterParam } from '@/features/selfie-contest/gates';
+import { useStuntStore } from '@/features/stunt-lot/useStuntStore';
 import { trackShopEvent } from '@/lib/analytics';
 import { useShopStore } from '@/store/useShopStore';
 import type { RackFilter, ShopProduct, StaffId } from '@/types/shop';
@@ -187,6 +188,31 @@ export function ShopDeepLinkRouter() {
           const bayIndex: 1 | 2 | 3 =
             parsedBay === 2 || parsedBay === 3 ? parsedBay : 1;
           store.enterGameBay(bayIndex);
+          break;
+        }
+        case 'stuntlot':
+        case 'stunt-lot':
+        case 'stunt':
+        case 'outback': {
+          const rider = normalizeParam(searchParams.get('rider'), 24);
+          const bike = normalizeParam(searchParams.get('bike'), 32);
+          const room = (searchParams.get('room') ?? '').trim();
+          const arenaParam = normalizeParam(searchParams.get('arena'), 24);
+          const stuntState = useStuntStore.getState();
+          if (
+            arenaParam === 'stunt_lot' ||
+            arenaParam === 'flat_track' ||
+            arenaParam === 'laguna_seca'
+          ) {
+            stuntState.setArenaId(arenaParam);
+          }
+          if (room) {
+            stuntState.setRoomCode(room);
+          }
+          store.enterStuntLot({
+            rider: rider || null,
+            bike: bike || null,
+          });
           break;
         }
         case 'flatratemaster':

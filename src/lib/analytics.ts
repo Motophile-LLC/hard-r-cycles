@@ -22,7 +22,10 @@ export type ShopAnalyticsEventName =
   | 'skit_tv_open'
   | 'skit_blank_submit'
   | 'skit_vote'
-  | 'episode_archive_view';
+  | 'episode_archive_view'
+  | 'stunt_lot_enter'
+  | 'stunt_run_complete'
+  | 'stunt_model_fallback';
 
 /**
  * Builds the tracked Flat Rate Master partner referral URL (`ref=ZUPH9BXM`),

@@ -2,6 +2,7 @@
 
 import { CheckCircle2, PauseCircle, X } from 'lucide-react';
 import Image from 'next/image';
+import { getShopBuddyMeta } from '@/data/modelRegistry';
 import { isTutorialTraining, useGameStore } from '@/store/useGameStore';
 import type { TutorialStep } from '@/types/game';
 
@@ -27,8 +28,8 @@ const STEP_COPY: Record<
   },
   complete_hold_bar: {
     stepNum: 3,
-    title: 'Step 3 of 6: Hold to Spray Cleaner',
-    body: 'Hold Space (or press & hold / tap the orange button below) until the bar reaches 100%.',
+    title: 'Step 3 of 6: Scrub All 4 Grime Spots',
+    body: 'Tap or swipe across all 4 greasy spots below to blast the sludge off (or tap Space)!',
   },
   pick_torque_wrench: {
     stepNum: 4,
@@ -56,6 +57,8 @@ export function TutorialWalkthrough() {
   const phase = useGameStore((s) => s.phase);
   const tutorialStep = useGameStore((s) => s.tutorialStep);
   const torquePhase = useGameStore((s) => s.torquePhase);
+  const buddyCharacterId = useGameStore((s) => s.buddy.characterId);
+  const buddyName = getShopBuddyMeta(buddyCharacterId).displayName;
 
   if (phase !== 'playing' || tutorialStep === 'inactive') return null;
 
@@ -94,10 +97,16 @@ export function TutorialWalkthrough() {
           title: 'Bonus Rescue: Snapped Bolt Drill!',
           body:
             torquePhase === 'extract_heat'
-              ? 'You missed the green zone and snapped the head! Great practice: equip [3] Propane Torch, click Oil Drain Pan, and heat it to 100%.'
+              ? 'You missed the green zone and snapped the head! Equip [3] Propane Torch, click Oil Drain Pan, and hold/release to keep it inside Cherry-Red!'
               : 'Bolt is cherry-red! Now equip [4] EZ-Out Extractor, click Oil Drain Pan, and nail the green zone to pull the stud out.',
         }
-      : STEP_COPY[tutorialStep];
+      : tutorialStep === 'shoo_shop_buddy'
+        ? {
+            stepNum: 6,
+            title: `Step 6 of 6: Shoo ${buddyName} Out of the Bay!`,
+            body: `${buddyName} wandered in and is blocking the lift! Click them (or their speech bubble, or press E) to shoo them back out.`,
+          }
+        : STEP_COPY[tutorialStep];
 
   const progressPct = Math.round((copy.stepNum / 6) * 100);
   const portraitSrc =

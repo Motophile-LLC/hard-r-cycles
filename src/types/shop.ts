@@ -68,7 +68,7 @@ export interface ShopProduct {
   sort_order: number;
 }
 
-export type ShopViewMode = 'FLOOR' | 'GAME_BAY';
+export type ShopViewMode = 'FLOOR' | 'GAME_BAY' | 'STUNT_LOT';
 
 export type CameraFocusZone =
   | 'OVERVIEW'
@@ -76,6 +76,7 @@ export type CameraFocusZone =
   | 'PARTS'
   | 'SERVICE'
   | 'BAYS'
+  | 'STUNT_LOT'
   | 'ATLAS'
   | 'SELFIES'
   | 'SKIT';
@@ -102,6 +103,8 @@ export type RackFilter =
   | 'episode_drops'
   | 'vip_secret_stash';
 
+import type { BikeModelId } from '@/data/modelRegistry';
+
 export type StaffId = 'v' | 'dick' | 'scooter';
 
 export type BayActivityState =
@@ -116,7 +119,7 @@ export interface LiveBayOccupant {
   bayIndex: 1 | 2 | 3;
   isRealPlayer: boolean;
   playerName: string;
-  bikeSprite: 'track-bagger' | 'bigwheel-bagger' | 'club-dyna';
+  bikeSprite: BikeModelId;
   activity: BayActivityState;
   statusText: string;
   updatedAt: number;

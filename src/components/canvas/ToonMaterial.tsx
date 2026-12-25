@@ -3,24 +3,11 @@
 import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 import type { BikeSpriteId } from '@/types/game';
+import { TOON_GRADIENT_MAP } from '@/utils/celShader';
 import { getProceduralSpriteTexture, type CharacterId } from '@/utils/proceduralSprites';
 import { withSpriteVersion } from '@/utils/spriteVersion';
 
-// Shared 3-tone cel-shading gradient map (#ffffff, #989898, #282828)
-const gradientData = new Uint8Array([
-  40, 40, 40, 255,
-  152, 152, 152, 255,
-  255, 255, 255, 255,
-]);
-
-export const TOON_GRADIENT_MAP = (() => {
-  const tex = new THREE.DataTexture(gradientData, 3, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-})();
+export { TOON_GRADIENT_MAP };
 
 interface ManifestFrame {
   frame: string;

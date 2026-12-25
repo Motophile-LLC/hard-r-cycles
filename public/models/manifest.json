@@ -1,0 +1,1021 @@
+{
+  "version": "6A.1",
+  "generatedAt": "2026-12-22T01:18:05.630Z",
+  "axes": "Right-handed Three.js Y-up (+Z forward, y=0.0 ground contact)",
+  "bikes": {
+    "track-bagger": {
+      "id": "track-bagger",
+      "glbPath": "/models/bikes/track_bagger.glb",
+      "fileBytes": 1696260,
+      "triangles": 19540,
+      "wheelbase": 1.58,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4618,
+          0,
+          -1.11
+        ],
+        "max": [
+          0.4618,
+          1.475,
+          1.11
+        ],
+        "size": [
+          0.9236,
+          1.475,
+          2.22
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "bigwheel-bagger": {
+      "id": "bigwheel-bagger",
+      "glbPath": "/models/bikes/bigwheel_bagger.glb",
+      "fileBytes": 1826428,
+      "triangles": 19666,
+      "wheelbase": 1.64,
+      "wheelRadiusFront": 0.363,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4364,
+          0,
+          -1.16
+        ],
+        "max": [
+          0.4364,
+          1.2879,
+          1.16
+        ],
+        "size": [
+          0.8728,
+          1.2879,
+          2.32
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "club-dyna": {
+      "id": "club-dyna",
+      "glbPath": "/models/bikes/club_dyna.glb",
+      "fileBytes": 1560952,
+      "triangles": 19698,
+      "wheelbase": 1.58,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4532,
+          0,
+          -1.11
+        ],
+        "max": [
+          0.4532,
+          1.4489,
+          1.11
+        ],
+        "size": [
+          0.9064,
+          1.4489,
+          2.22
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "knucklehead-red-patina": {
+      "id": "knucklehead-red-patina",
+      "glbPath": "/models/bikes/knucklehead_red_patina.glb",
+      "fileBytes": 1869820,
+      "triangles": 19534,
+      "wheelbase": 1.52,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4637,
+          0,
+          -1.09
+        ],
+        "max": [
+          0.4637,
+          1.0998,
+          1.09
+        ],
+        "size": [
+          0.9275,
+          1.0998,
+          2.18
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "knucklehead-maroon-patina": {
+      "id": "knucklehead-maroon-patina",
+      "glbPath": "/models/bikes/knucklehead_maroon_patina.glb",
+      "fileBytes": 1690780,
+      "triangles": 19152,
+      "wheelbase": 1.52,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.5086,
+          0,
+          -1.09
+        ],
+        "max": [
+          0.5086,
+          1.0967,
+          1.09
+        ],
+        "size": [
+          1.0173,
+          1.0967,
+          2.18
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "indian-red-patina": {
+      "id": "indian-red-patina",
+      "glbPath": "/models/bikes/indian_red_patina.glb",
+      "fileBytes": 1865396,
+      "triangles": 19634,
+      "wheelbase": 1.56,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4628,
+          0,
+          -1.11
+        ],
+        "max": [
+          0.4628,
+          1.0469,
+          1.11
+        ],
+        "size": [
+          0.9257,
+          1.0469,
+          2.22
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "harley-green-patina": {
+      "id": "harley-green-patina",
+      "glbPath": "/models/bikes/harley_green_patina.glb",
+      "fileBytes": 1937540,
+      "triangles": 19776,
+      "wheelbase": 1.55,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.435,
+          0,
+          -1.1
+        ],
+        "max": [
+          0.435,
+          1.0259,
+          1.1
+        ],
+        "size": [
+          0.87,
+          1.0259,
+          2.2
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "harley-blue-patina": {
+      "id": "harley-blue-patina",
+      "glbPath": "/models/bikes/harley_blue_patina.glb",
+      "fileBytes": 1800628,
+      "triangles": 19788,
+      "wheelbase": 1.55,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4738,
+          0,
+          -1.1
+        ],
+        "max": [
+          0.4738,
+          1.0858,
+          1.1
+        ],
+        "size": [
+          0.9477,
+          1.0858,
+          2.2
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "harley-blue-sidecar": {
+      "id": "harley-blue-sidecar",
+      "glbPath": "/models/bikes/harley_blue_sidecar.glb",
+      "fileBytes": 1891844,
+      "triangles": 19718,
+      "wheelbase": 1.56,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.794,
+          0,
+          -1.12
+        ],
+        "max": [
+          0.794,
+          1.123,
+          1.12
+        ],
+        "size": [
+          1.588,
+          1.123,
+          2.24
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "sportster-flattrack": {
+      "id": "sportster-flattrack",
+      "glbPath": "/models/bikes/sportster_flattrack.glb",
+      "fileBytes": 1829792,
+      "triangles": 19842,
+      "wheelbase": 1.48,
+      "wheelRadiusFront": 0.28,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4507,
+          0,
+          -1.07
+        ],
+        "max": [
+          0.4507,
+          1.2065,
+          1.07
+        ],
+        "size": [
+          0.9013,
+          1.2065,
+          2.14
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "sportster-spokes": {
+      "id": "sportster-spokes",
+      "glbPath": "/models/bikes/sportster_spokes.glb",
+      "fileBytes": 1773508,
+      "triangles": 19500,
+      "wheelbase": 1.5,
+      "wheelRadiusFront": 0.28,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4509,
+          0,
+          -1.08
+        ],
+        "max": [
+          0.4509,
+          1.3085,
+          1.08
+        ],
+        "size": [
+          0.9019,
+          1.3085,
+          2.16
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "xr1200-tracker-97": {
+      "id": "xr1200-tracker-97",
+      "glbPath": "/models/bikes/xr1200_tracker_97.glb",
+      "fileBytes": 1715760,
+      "triangles": 19290,
+      "wheelbase": 1.51,
+      "wheelRadiusFront": 0.28,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4133,
+          0,
+          -1.09
+        ],
+        "max": [
+          0.4133,
+          1.1845,
+          1.09
+        ],
+        "size": [
+          0.8267,
+          1.1845,
+          2.18
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "fxdr-114-black-orange": {
+      "id": "fxdr-114-black-orange",
+      "glbPath": "/models/bikes/fxdr_114_black_orange.glb",
+      "fileBytes": 1612100,
+      "triangles": 19500,
+      "wheelbase": 1.62,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4312,
+          0,
+          -1.13
+        ],
+        "max": [
+          0.4312,
+          1.2507,
+          1.13
+        ],
+        "size": [
+          0.8625,
+          1.2507,
+          2.26
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "low-rider-st-black": {
+      "id": "low-rider-st-black",
+      "glbPath": "/models/bikes/low_rider_st_black.glb",
+      "fileBytes": 1523860,
+      "triangles": 19710,
+      "wheelbase": 1.58,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4277,
+          0,
+          -1.11
+        ],
+        "max": [
+          0.4277,
+          1.4361,
+          1.11
+        ],
+        "size": [
+          0.8554,
+          1.4361,
+          2.22
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "road-glide-st-fast-johnnie": {
+      "id": "road-glide-st-fast-johnnie",
+      "glbPath": "/models/bikes/road_glide_st_fast_johnnie.glb",
+      "fileBytes": 1707332,
+      "triangles": 19792,
+      "wheelbase": 1.6,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.432,
+          0,
+          -1.13
+        ],
+        "max": [
+          0.432,
+          1.3758,
+          1.13
+        ],
+        "size": [
+          0.8639,
+          1.3758,
+          2.26
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "electra-glide-police-black": {
+      "id": "electra-glide-police-black",
+      "glbPath": "/models/bikes/electra_glide_police_black.glb",
+      "fileBytes": 1859528,
+      "triangles": 19674,
+      "wheelbase": 1.61,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4499,
+          0,
+          -1.14
+        ],
+        "max": [
+          0.4499,
+          1.4462,
+          1.14
+        ],
+        "size": [
+          0.8998,
+          1.4462,
+          2.28
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "fxrt-touring-black": {
+      "id": "fxrt-touring-black",
+      "glbPath": "/models/bikes/fxrt_touring_black.glb",
+      "fileBytes": 1792504,
+      "triangles": 19692,
+      "wheelbase": 1.58,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4523,
+          0,
+          -1.12
+        ],
+        "max": [
+          0.4523,
+          1.2563,
+          1.12
+        ],
+        "size": [
+          0.9045,
+          1.2563,
+          2.24
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "led-sled-yellow": {
+      "id": "led-sled-yellow",
+      "glbPath": "/models/bikes/led_sled_yellow.glb",
+      "fileBytes": 1695236,
+      "triangles": 19650,
+      "wheelbase": 1.58,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.3992,
+          0,
+          -1.11
+        ],
+        "max": [
+          0.3992,
+          1.3062,
+          1.11
+        ],
+        "size": [
+          0.7985,
+          1.3062,
+          2.22
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "bike-red-261": {
+      "id": "bike-red-261",
+      "glbPath": "/models/bikes/bike_red_261.glb",
+      "fileBytes": 1695980,
+      "triangles": 19570,
+      "wheelbase": 1.58,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4695,
+          0,
+          -1.11
+        ],
+        "max": [
+          0.4695,
+          1.4295,
+          1.11
+        ],
+        "size": [
+          0.9389,
+          1.4295,
+          2.22
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    },
+    "bike-blue-261": {
+      "id": "bike-blue-261",
+      "glbPath": "/models/bikes/bike_blue_261.glb",
+      "fileBytes": 1724716,
+      "triangles": 19106,
+      "wheelbase": 1.58,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.4099,
+          0,
+          -1.11
+        ],
+        "max": [
+          0.4099,
+          1.3215,
+          1.11
+        ],
+        "size": [
+          0.8199,
+          1.3215,
+          2.22
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.69,
+          -0.24
+        ],
+        "exhaust_tip": [
+          -0.2,
+          0.34,
+          -0.92
+        ]
+      }
+    }
+  },
+  "environments": {
+    "stunt_lot_props": {
+      "glbPath": "/models/environments/stunt_lot_props.glb",
+      "fileBytes": 550700,
+      "totalTriangles": 3654,
+      "props": {
+        "prop_kicker_ramp": {
+          "triangles": 410,
+          "sizeThree": [
+            3.44,
+            1.633,
+            4.41
+          ]
+        },
+        "prop_shipping_container": {
+          "triangles": 1382,
+          "sizeThree": [
+            6.067,
+            2.595,
+            2.49
+          ]
+        },
+        "prop_quarter_pipe": {
+          "triangles": 362,
+          "sizeThree": [
+            5.48,
+            4.755,
+            3.27
+          ]
+        },
+        "prop_burnout_pad": {
+          "triangles": 244,
+          "sizeThree": [
+            5.6,
+            0.064,
+            5.6
+          ]
+        },
+        "prop_dumpster": {
+          "triangles": 144,
+          "sizeThree": [
+            2.22,
+            1.503,
+            1.43
+          ]
+        },
+        "prop_tire_stack": {
+          "triangles": 672,
+          "sizeThree": [
+            0.72,
+            0.66,
+            0.702
+          ]
+        },
+        "prop_oil_drum": {
+          "triangles": 208,
+          "sizeThree": [
+            0.595,
+            0.88,
+            0.61
+          ]
+        },
+        "prop_traffic_cone": {
+          "triangles": 100,
+          "sizeThree": [
+            0.38,
+            0.72,
+            0.38
+          ]
+        },
+        "prop_wood_pallet": {
+          "triangles": 96,
+          "sizeThree": [
+            1.2,
+            0.135,
+            1
+          ]
+        },
+        "prop_parts_crate": {
+          "triangles": 36,
+          "sizeThree": [
+            0.68,
+            0.54,
+            0.58
+          ]
+        }
+      }
+    },
+    "stunt_lot_env": {
+      "glbPath": "/models/environments/stunt_lot_env.glb",
+      "fileBytes": 3051864,
+      "totalTriangles": 30272,
+      "bboxThree": {
+        "min": [
+          -170,
+          -0.2,
+          -196
+        ],
+        "max": [
+          170,
+          19.65,
+          144
+        ]
+      }
+    },
+    "flat_track_env": {
+      "glbPath": "/models/environments/flat_track_env.glb",
+      "fileBytes": 728536,
+      "totalTriangles": 4412,
+      "poleLineMeters": 402.09,
+      "spawnThree": [
+        51,
+        1.45,
+        8
+      ],
+      "spawnYaw": 3.1416,
+      "startLineThree": [
+        52,
+        0.56,
+        0
+      ]
+    },
+    "laguna_seca_env": {
+      "glbPath": "/models/environments/laguna_seca_env.glb",
+      "fileBytes": 2425388,
+      "totalTriangles": 26324,
+      "lengthMeters": 3576.1,
+      "elevationGainMeters": 52,
+      "spawnThree": [
+        4.62,
+        23.29,
+        -10.4
+      ],
+      "spawnYaw": -0.4148,
+      "startLineThree": [
+        0.12,
+        23.22,
+        -0.07
+      ]
+    }
+  },
+  "characters": {
+    "v": {
+      "id": "v",
+      "glbPath": "/models/characters/v.glb",
+      "status": "ready",
+      "targetHeightMeters": 1.74,
+      "fileBytes": 921532,
+      "triangles": 9948,
+      "bboxThree": {
+        "min": [
+          -0.329,
+          0,
+          -0.1699
+        ],
+        "max": [
+          0.329,
+          1.74,
+          0.1699
+        ],
+        "size": [
+          0.6581,
+          1.74,
+          0.3397
+        ]
+      }
+    },
+    "dick": {
+      "id": "dick",
+      "glbPath": "/models/characters/dick.glb",
+      "status": "ready",
+      "targetHeightMeters": 1.88,
+      "fileBytes": 1048736,
+      "triangles": 9734,
+      "bboxThree": {
+        "min": [
+          -0.3154,
+          0,
+          -0.229
+        ],
+        "max": [
+          0.3154,
+          1.88,
+          0.229
+        ],
+        "size": [
+          0.6309,
+          1.88,
+          0.458
+        ]
+      }
+    },
+    "scooter": {
+      "id": "scooter",
+      "glbPath": "/models/characters/scooter.glb",
+      "status": "ready",
+      "targetHeightMeters": 1.78,
+      "fileBytes": 1005644,
+      "triangles": 9848,
+      "bboxThree": {
+        "min": [
+          -0.3024,
+          0,
+          -0.1563
+        ],
+        "max": [
+          0.3024,
+          1.78,
+          0.1563
+        ],
+        "size": [
+          0.6047,
+          1.78,
+          0.3127
+        ]
+      }
+    },
+    "tech_dale": {
+      "id": "tech_dale",
+      "glbPath": "/models/characters/tech_dale.glb",
+      "status": "ready",
+      "targetHeightMeters": 1.84,
+      "fileBytes": 1645556,
+      "triangles": 20030,
+      "bones": 78
+    },
+    "tech_johnny": {
+      "id": "tech_johnny",
+      "glbPath": "/models/characters/tech_johnny.glb",
+      "status": "ready",
+      "targetHeightMeters": 1.8,
+      "fileBytes": 1652168,
+      "triangles": 20020,
+      "bones": 78
+    },
+    "tech_walt": {
+      "id": "tech_walt",
+      "glbPath": "/models/characters/tech_walt.glb",
+      "status": "ready",
+      "targetHeightMeters": 1.86,
+      "fileBytes": 1678952,
+      "triangles": 19676,
+      "bones": 78
+    },
+    "ty": {
+      "id": "ty",
+      "glbPath": "/models/characters/ty.glb",
+      "status": "ready",
+      "targetHeightMeters": 1.8,
+      "fileBytes": 1629524,
+      "triangles": 20070,
+      "bones": 78
+    }
+  }
+}

@@ -3,6 +3,8 @@ import { FALLBACK_CATALOG } from '@/data/fallbackCatalog';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { ShopProduct } from '@/types/shop';
 
+const DEFAULT_PRODUCT_IMAGE = '/brand/hard-r-cycles-logo.png';
+
 export async function GET() {
   const supabase = getSupabaseClient();
   if (!supabase) {
@@ -36,6 +38,10 @@ export async function GET() {
       colors: Array.isArray(row.colors) ? row.colors : [],
       sizes: Array.isArray(row.sizes) ? row.sizes : [],
       tags: Array.isArray(row.tags) ? row.tags : [],
+      image_url:
+        typeof row.image_url === 'string' && row.image_url.trim().length > 0
+          ? row.image_url
+          : DEFAULT_PRODUCT_IMAGE,
     }));
 
     return NextResponse.json({

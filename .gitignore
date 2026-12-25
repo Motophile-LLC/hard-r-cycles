@@ -9,3 +9,6 @@ next-env.d.ts
 .DS_Store
 *.pem
 npm-debug.log*
+tsconfig.tsbuildinfo
+blender/
+non_modeled_assets.csv

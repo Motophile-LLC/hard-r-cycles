@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { UnifiedShopCanvasWrapper } from '@/components/canvas/UnifiedShopCanvasWrapper';
+import { TestFireMiniGame } from '@/components/minigames/TestFireMiniGame';
 import { TorqueMiniGame } from '@/components/minigames/TorqueMiniGame';
 import { WiringMiniGame } from '@/components/minigames/WiringMiniGame';
 import { AccountModal } from '@/components/shop/AccountModal';
@@ -12,6 +13,7 @@ import { ShopFloorHUD } from '@/components/shop/ShopFloorHUD';
 import { StaffDialogueBox } from '@/components/shop/StaffDialogueBox';
 import { ClockInModal } from '@/components/ui/ClockInModal';
 import { ExtraBoltDialog } from '@/components/ui/ExtraBoltDialog';
+import { FullscreenPrompt } from '@/components/ui/FullscreenPrompt';
 import { GameHUD } from '@/components/ui/GameHUD';
 import { RepairOrderModal } from '@/components/ui/RepairOrderModal';
 import { TutorialWalkthrough } from '@/components/ui/TutorialWalkthrough';
@@ -19,6 +21,7 @@ import { ShopWallAtlasModal } from '@/features/atlas/ShopWallAtlasModal';
 import { RoastCardModal } from '@/features/roast-card/RoastCardModal';
 import { SelfieContestModal } from '@/features/selfie-contest/SelfieContestModal';
 import { ShopTvSkitModal } from '@/features/skit-madlibs/ShopTvSkitModal';
+import { StuntLotHUD } from '@/features/stunt-lot/StuntLotHUD';
 
 export default function HomePage() {
   return (
@@ -45,10 +48,16 @@ export default function HomePage() {
       <GameHUD />
       <TutorialWalkthrough />
       <TorqueMiniGame />
+      <TestFireMiniGame />
       <WiringMiniGame />
       <ClockInModal />
       <ExtraBoltDialog />
       <RepairOrderModal />
+      {/* Back Stunt Lot Arcade Overlays */}
+      <StuntLotHUD />
+
+      {/* Automatic Fullscreen Prompt */}
+      <FullscreenPrompt />
     </main>
   );
 }

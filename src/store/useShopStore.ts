@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { readCareerProgress, resolveUnlockedCharacterId } from '@/data/characterProgression';
+import { resolveCharacterModelId } from '@/data/modelRegistry';
+import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
+import { useStuntStore } from '@/features/stunt-lot/useStuntStore';
+import { trackShopEvent } from '@/lib/analytics';
 import type {
   ActiveAmbientCustomer,
   AmbientCustomerEvent,
@@ -141,6 +146,8 @@ export interface ShopStore {
   setProducts: (products: ShopProduct[], source: 'supabase' | 'local') => void;
   enterGameBay: (bayIndex: 1 | 2 | 3) => void;
   exitBayToFloor: () => void;
+  enterStuntLot: (opts?: { rider?: string | null; bike?: string | null }) => void;
+  exitStuntLotToFloor: () => void;
   setActiveDialogue: (dialogue: StaffDialogueState | null) => void;
   pushOverheadBark: (staffId: StaffId, text: string, ttlMs?: number) => void;
   clearOverheadBark: (staffId: StaffId) => void;
@@ -315,7 +322,7 @@ export const useShopStore = create<ShopStore>()(
 
       nudgeCameraYaw: (delta) =>
         set((state) => ({
-          cameraYawOffset: clamp(state.cameraYawOffset + delta, -0.98, 0.96),
+          cameraYawOffset: clamp(state.cameraYawOffset + delta, -1.35, 1.35),
           idleSeconds: 0,
         })),
 
@@ -384,6 +391,60 @@ export const useShopStore = create<ShopStore>()(
 
       exitBayToFloor: () => {
         shopAudio.stopShopRadio();
+        set({
+          viewMode: 'FLOOR',
+          cameraFocus: 'OVERVIEW',
+          cameraYawOffset: 0,
+          cameraZoomDelta: 0,
+          idleSeconds: 0,
+        });
+      },
+
+      enterStuntLot: (opts) => {
+        shopAudio.stopShopRadio();
+        const memState = resolveCustomerMemoryState(
+          get().customerMemory,
+          get().userProfile,
+          get().userOrders,
+        );
+        const entitlementOpts = {
+          hasVipAccess: memState.hasVipAccess,
+          isAdminUser: get().isAdminUser,
+        };
+        const careerProgress = readCareerProgress();
+        const requestedRider = opts?.rider
+          ? resolveCharacterModelId(opts.rider)
+          : useStuntStore.getState().characterId;
+        const safeRider = resolveUnlockedCharacterId(
+          requestedRider,
+          careerProgress,
+          entitlementOpts,
+        );
+        useStuntStore.getState().setCharacterId(safeRider);
+        if (opts?.bike) {
+          useStuntStore.getState().setSelectionFromQuery(null, opts.bike);
+        }
+        trackShopEvent(
+          'stunt_lot_enter',
+          {
+            rider: safeRider,
+            bike: opts?.bike ?? useStuntStore.getState().bikeId,
+          },
+          get().authAccessToken,
+        );
+        set({
+          viewMode: 'STUNT_LOT',
+          openDrawer: null,
+          activeDialogue: null,
+          activeCustomer: null,
+          cameraFocus: 'STUNT_LOT',
+          cameraYawOffset: 0,
+          cameraZoomDelta: 0,
+          idleSeconds: 0,
+        });
+      },
+
+      exitStuntLotToFloor: () => {
         set({
           viewMode: 'FLOOR',
           cameraFocus: 'OVERVIEW',

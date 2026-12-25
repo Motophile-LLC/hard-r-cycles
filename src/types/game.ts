@@ -1,3 +1,7 @@
+import type { BikeModelId, CharacterModelId } from '@/data/modelRegistry';
+
+export type ShopBuddyId = 'dynabro' | CharacterModelId;
+
 export type GamePhase =
   | 'clock_in'
   | 'intro'
@@ -5,6 +9,8 @@ export type GamePhase =
   | 'job_complete'
   | 'extra_bolt'
   | 'shift_complete';
+
+export type ShiftMode = 'standard' | 'endless';
 
 export type TutorialStep =
   | 'inactive'
@@ -58,6 +64,17 @@ export type ParticleKind = 'spark' | 'electric' | 'smoke' | 'oil';
 
 export type ShakeIntensity = 'none' | 'small-bump' | 'explosion-shake';
 
+export type BayAnimKind = 'idle' | 'roll_on' | 'roll_off_next' | 'ride_out';
+
+export interface BayAnimState {
+  kind: BayAnimKind;
+  elapsed: number;
+  duration: number;
+  targetArenaId: 'stunt_lot' | 'flat_track' | 'laguna_seca' | null;
+  source: 'job_test_ride' | 'shift_end' | null;
+  sfxFired: boolean;
+}
+
 export interface ToolDefinition {
   id: ToolId;
   name: string;
@@ -89,6 +106,7 @@ export interface JobDefinition {
   title: string;
   bikeName: string;
   bikeSprite: BikeSpriteId;
+  bikeModelId?: BikeModelId;
   bikeColor: string;
   customerName: string;
   customerPortrait: string;

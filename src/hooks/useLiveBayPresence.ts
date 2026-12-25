@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef } from 'react';
+import { resolveBikeModelId, type BikeModelId } from '@/data/modelRegistry';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { useGameStore } from '@/store/useGameStore';
 import { useShopStore } from '@/store/useShopStore';
@@ -10,7 +11,7 @@ interface PresencePayload {
   role: 'player' | 'observer';
   bayIndex: 1 | 2 | 3;
   playerName: string;
-  bikeSprite: 'track-bagger' | 'bigwheel-bagger' | 'club-dyna';
+  bikeSprite: BikeModelId;
   activity: BayActivityState;
   statusText: string;
   updatedAt: number;
@@ -22,8 +23,8 @@ const NPC_PRESETS: LiveBayOccupant[] = [
     isRealPlayer: false,
     playerName: 'NPC: Big Dale',
     bikeSprite: 'track-bagger',
-    activity: 'WRENCHING',
-    statusText: 'Track Bagger • Torque Spec',
+    activity: 'IDLE',
+    statusText: 'Track Bagger • On Lift',
     updatedAt: 0,
   },
   {
@@ -31,8 +32,8 @@ const NPC_PRESETS: LiveBayOccupant[] = [
     isRealPlayer: false,
     playerName: 'NPC: 10mm Johnny',
     bikeSprite: 'bigwheel-bagger',
-    activity: 'SPARKS',
-    statusText: 'Big-Wheel • Wiring Harness',
+    activity: 'IDLE',
+    statusText: 'Big-Wheel • On Lift',
     updatedAt: 0,
   },
   {
@@ -40,18 +41,10 @@ const NPC_PRESETS: LiveBayOccupant[] = [
     isRealPlayer: false,
     playerName: "NPC: Wrenchin' Walt",
     bikeSprite: 'club-dyna',
-    activity: 'CHAOS_SMOKE',
-    statusText: 'Club Dyna • Exhaust Stud',
+    activity: 'IDLE',
+    statusText: 'Club Dyna • On Lift',
     updatedAt: 0,
   },
-];
-
-const NPC_ACTIVITIES: { activity: BayActivityState; status: string }[] = [
-  { activity: 'WRENCHING', status: 'Wrenching on V-Twin' },
-  { activity: 'SPARKS', status: 'Chasing wiring short' },
-  { activity: 'CHAOS_SMOKE', status: 'Torching seized stud' },
-  { activity: 'BREAKER_BLOWN', status: 'Tripped main breaker!' },
-  { activity: 'JOB_DONE', status: 'Flagged flat-rate hrs!' },
 ];
 
 export function useLiveBayPresence() {
@@ -70,27 +63,14 @@ export function useLiveBayPresence() {
   const channelRef = useRef<ReturnType<NonNullable<ReturnType<typeof getSupabaseClient>>['channel']> | null>(null);
   const sessionKeyRef = useRef('');
   const remotePlayersRef = useRef<PresencePayload[]>([]);
-  const npcCycleRef = useRef(0);
 
-  // Sync merged bay array (real players first, NPC fill on empty bays)
+  // Sync merged bay array (real players first, calm static NPCs on empty bays)
   const rebuildLiveBays = useCallback(() => {
     const remotes = remotePlayersRef.current;
     const bays: [LiveBayOccupant, LiveBayOccupant, LiveBayOccupant] = [
-      {
-        ...NPC_PRESETS[0],
-        activity: NPC_ACTIVITIES[npcCycleRef.current % NPC_ACTIVITIES.length].activity,
-        statusText: NPC_ACTIVITIES[npcCycleRef.current % NPC_ACTIVITIES.length].status,
-      },
-      {
-        ...NPC_PRESETS[1],
-        activity: NPC_ACTIVITIES[(npcCycleRef.current + 1) % NPC_ACTIVITIES.length].activity,
-        statusText: NPC_ACTIVITIES[(npcCycleRef.current + 1) % NPC_ACTIVITIES.length].status,
-      },
-      {
-        ...NPC_PRESETS[2],
-        activity: NPC_ACTIVITIES[(npcCycleRef.current + 2) % NPC_ACTIVITIES.length].activity,
-        statusText: NPC_ACTIVITIES[(npcCycleRef.current + 2) % NPC_ACTIVITIES.length].status,
-      },
+      { ...NPC_PRESETS[0] },
+      { ...NPC_PRESETS[1] },
+      { ...NPC_PRESETS[2] },
     ];
 
     const occupied = new Set<number>();
@@ -130,17 +110,6 @@ export function useLiveBayPresence() {
 
     useShopStore.getState().setLiveBays(bays, remotes.length);
   }, []);
-
-  // Ambient NPC rotation when on Shop Floor so lifts feel alive even at 2 AM
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      npcCycleRef.current = (npcCycleRef.current + 1) % NPC_ACTIVITIES.length;
-      if (useShopStore.getState().viewMode === 'FLOOR') {
-        rebuildLiveBays();
-      }
-    }, 4500);
-    return () => window.clearInterval(interval);
-  }, [rebuildLiveBays]);
 
   // Connect to Supabase Realtime Presence channel
   useEffect(() => {
@@ -241,7 +210,7 @@ export function useLiveBayPresence() {
         role: 'player',
         bayIndex: activeBayIndex,
         playerName: mechanicName || 'Wrencher',
-        bikeSprite: currentJob?.bikeSprite ?? 'track-bagger',
+        bikeSprite: resolveBikeModelId(currentJob?.bikeModelId ?? currentJob?.bikeSprite),
         activity,
         statusText,
         updatedAt: Date.now(),

@@ -1,5 +1,21 @@
 import { create } from 'zustand';
 import {
+  DEFAULT_CAREER_PROGRESS,
+  type CareerProgress,
+  readCareerProgress,
+  recordJobCompletedProgress,
+  recordShiftCompletedProgress,
+} from '@/data/characterProgression';
+import {
+  CHARACTER_MODELS,
+  getShopBuddyMeta,
+  pickNextShopBuddyId,
+  resolveBikeModelId,
+  type BikeModelId,
+  type CharacterModelId,
+  type ShopBuddyId,
+} from '@/data/modelRegistry';
+import {
   HOTSPOT_LABELS,
   HOTSPOT_POSITIONS,
   SECONDS_PER_BILLED_HOUR,
@@ -10,6 +26,7 @@ import {
   getJobPacing,
 } from '@/data/shiftJobs';
 import type {
+  BayAnimState,
   BikeHotspot,
   BuddyPose,
   GamePhase,
@@ -21,6 +38,7 @@ import type {
   ParticleKind,
   ServiceWriterPose,
   ShakeIntensity,
+  ShiftMode,
   ShopToast,
   ToolId,
   TorquePhase,
@@ -28,8 +46,28 @@ import type {
 } from '@/types/game';
 import { shopAudio } from '@/utils/audio';
 
+export type BayRideOutArenaId = 'stunt_lot' | 'flat_track' | 'laguna_seca';
+
+export interface PendingRideOutLaunch {
+  arenaId: BayRideOutArenaId;
+  bikeSprite: BikeModelId;
+  characterId: CharacterModelId;
+  buff: 'tuned_engine' | 'fresh_tires';
+  source: 'job_test_ride' | 'shift_end';
+}
+
+const IDLE_BAY_ANIM: BayAnimState = {
+  kind: 'idle',
+  elapsed: 0,
+  duration: 0,
+  targetArenaId: null,
+  source: null,
+  sfxFired: false,
+};
+
 interface BuddyState {
   active: boolean;
+  characterId: ShopBuddyId;
   pose: BuddyPose;
   line: string;
   patience: number;
@@ -47,8 +85,15 @@ interface SquashEvent {
   type: 'jump' | 'slam' | 'zap';
 }
 
+export interface ActiveTestRideState {
+  jobTitle: string;
+  bikeName: string;
+  isLastStandardJob: boolean;
+}
+
 export interface GameState {
   phase: GamePhase;
+  shiftMode: ShiftMode;
   mechanicName: string;
   shiftJobs: JobDefinition[];
   currentJobIndex: number;
@@ -64,6 +109,8 @@ export interface GameState {
   flatRateScore: number;
   shopDamageTotal: number;
   jobsCompleted: number;
+  wrenchStreak: number;
+  bestStreak: number;
 
   // Chaos & frenzy
   chaosMeter: number;
@@ -71,6 +118,9 @@ export interface GameState {
   frenzyTimer: number;
 
   // Player state & pose
+  playerCharacterId: CharacterModelId;
+  careerProgress: CareerProgress;
+  recentUnlockedCharacters: CharacterModelId[];
   equippedTool: ToolId | null;
   mechanicPose: MechanicPose;
   poseLockTimer: number;
@@ -88,6 +138,9 @@ export interface GameState {
   torqueTargetWidth: number;
   holdProgress: number;
   holdingActive: boolean;
+  torchTemp: number;
+  torchOverheatFlash: number;
+  testFireActive: boolean;
   wiringActive: boolean;
   socketDropId: number;
   socketDropRollCooldown: number;
@@ -97,9 +150,12 @@ export interface GameState {
   buddy: BuddyState;
   nextBuddyIn: number;
 
-  // Bonus dilemma
+  // Bonus dilemma & per-job test rides
   pendingExtraBolt: boolean;
   extraBoltOutcome: string | null;
+  activeTestRide: ActiveTestRideState | null;
+  bayAnim: BayAnimState;
+  pendingRideOutLaunch: PendingRideOutLaunch | null;
 
   // Guided Walkthrough
   tutorialStep: TutorialStep;
@@ -111,16 +167,31 @@ export interface GameState {
   particleBursts: ParticleBurst[];
 
   // Actions
-  clockIn: (name: string, withTutorial?: boolean) => void;
+  setPlayerCharacterId: (id: CharacterModelId) => void;
+  hydrateCareerProgress: () => void;
+  clockIn: (
+    name: string,
+    withTutorial?: boolean,
+    shiftMode?: ShiftMode,
+    characterId?: CharacterModelId,
+  ) => void;
   skipTutorial: () => void;
   dismissTutorialBanner: () => void;
   restartGuidedWalkthrough: () => void;
   startShiftFromIntro: () => void;
+  startRollOffToNextJob: () => void;
+  startRideOutToArena: (arenaId: BayRideOutArenaId, source: 'job_test_ride' | 'shift_end') => void;
+  consumePendingRideOutLaunch: () => void;
   advanceToNextJob: () => void;
   equipTool: (tool: ToolId) => void;
   interactHotspot: (hotspot: BikeHotspot) => void;
   setHoldingActive: (holding: boolean) => void;
   attemptTorqueStop: () => void;
+  completeDegreaseScrub: () => void;
+  resolveTestFire: (result: 'perfect' | 'backfire') => void;
+  beginJobTestRide: () => void;
+  clearActiveTestRide: () => void;
+  returnFromJobTestRide: () => void;
   cancelActiveOverlay: () => void;
   resolveWiringSuccess: () => void;
   failWiring: (reason: string) => void;
@@ -180,6 +251,7 @@ function markTutorialDoneStorage(): void {
 
 export const useGameStore = create<GameState>((set, get) => ({
   phase: 'clock_in',
+  shiftMode: 'standard',
   mechanicName: 'Wrencher',
   shiftJobs: SHIFT_JOBS,
   currentJobIndex: 0,
@@ -194,11 +266,16 @@ export const useGameStore = create<GameState>((set, get) => ({
   flatRateScore: 0,
   shopDamageTotal: 0,
   jobsCompleted: 0,
+  wrenchStreak: 0,
+  bestStreak: 0,
 
   chaosMeter: 0,
   frenzyActive: false,
   frenzyTimer: 0,
 
+  playerCharacterId: 'scooter',
+  careerProgress: DEFAULT_CAREER_PROGRESS,
+  recentUnlockedCharacters: [],
   equippedTool: null,
   mechanicPose: 'idle',
   poseLockTimer: 0,
@@ -215,6 +292,9 @@ export const useGameStore = create<GameState>((set, get) => ({
   torqueTargetWidth: 24,
   holdProgress: 0,
   holdingActive: false,
+  torchTemp: 18,
+  torchOverheatFlash: 0,
+  testFireActive: false,
   wiringActive: false,
   socketDropId: 0,
   socketDropRollCooldown: 0,
@@ -222,6 +302,7 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   buddy: {
     active: false,
+    characterId: 'dynabro',
     pose: 'idle',
     line: '',
     patience: 0,
@@ -231,6 +312,9 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   pendingExtraBolt: false,
   extraBoltOutcome: null,
+  activeTestRide: null,
+  bayAnim: IDLE_BAY_ANIM,
+  pendingRideOutLaunch: null,
 
   tutorialStep: 'inactive',
 
@@ -246,17 +330,37 @@ export const useGameStore = create<GameState>((set, get) => ({
     return bursts;
   },
 
-  clockIn: (rawName: string, withTutorial = false) => {
+  setPlayerCharacterId: (id: CharacterModelId) => {
+    set({ playerCharacterId: id });
+  },
+
+  hydrateCareerProgress: () => {
+    set({ careerProgress: readCareerProgress() });
+  },
+
+  clockIn: (
+    rawName: string,
+    withTutorial = false,
+    shiftMode: ShiftMode = 'standard',
+    characterId?: CharacterModelId,
+  ) => {
     const cleanName = rawName.trim().slice(0, 24) || 'Grease Monkey';
-    const nextJobs = drawShiftJobs(withTutorial);
+    const effectiveTutorial = shiftMode === 'endless' ? false : withTutorial;
+    const nextJobs = drawShiftJobs(effectiveTutorial);
     const firstJob = nextJobs[0];
+    const progress = readCareerProgress();
+    const chosenCharacter = characterId ?? get().playerCharacterId;
     shopAudio.unlockAudio();
     shopAudio.setRadioTempo(getJobPacing(0).radioBaseTempo);
     shopAudio.startShopRadio();
 
     set({
       phase: 'intro',
+      shiftMode,
       mechanicName: cleanName,
+      playerCharacterId: chosenCharacter,
+      careerProgress: progress,
+      recentUnlockedCharacters: [],
       shiftJobs: nextJobs,
       currentJobIndex: 0,
       currentStepIndex: 0,
@@ -269,6 +373,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       flatRateScore: 0,
       shopDamageTotal: 0,
       jobsCompleted: 0,
+      wrenchStreak: 0,
+      bestStreak: 0,
       chaosMeter: 0,
       frenzyActive: false,
       frenzyTimer: 0,
@@ -287,12 +393,16 @@ export const useGameStore = create<GameState>((set, get) => ({
       torqueTargetWidth: firstJob.steps[1]?.targetWidth ?? 32,
       holdProgress: 0,
       holdingActive: false,
+      torchTemp: 18,
+      torchOverheatFlash: 0,
+      testFireActive: false,
       wiringActive: false,
       socketDropId: 0,
       socketDropRollCooldown: 1,
       oilSpills: [],
       buddy: {
         active: false,
+        characterId: 'dynabro',
         pose: 'idle',
         line: '',
         patience: 0,
@@ -301,13 +411,19 @@ export const useGameStore = create<GameState>((set, get) => ({
       nextBuddyIn: getInitialBuddyDelay(nextJobs, 0),
       pendingExtraBolt: false,
       extraBoltOutcome: null,
-      tutorialStep: withTutorial ? 'pick_brake_cleaner' : 'inactive',
+      activeTestRide: null,
+      bayAnim: IDLE_BAY_ANIM,
+      pendingRideOutLaunch: null,
+      tutorialStep: effectiveTutorial ? 'pick_brake_cleaner' : 'inactive',
       toasts: [
         {
           id: toastCounter++,
-          text: withTutorial
-            ? `Orientation started for ${cleanName}! Clock is paused while you learn.`
-            : `Clocked in as ${cleanName}! Pick the highlighted tool below, then tap the bike.`,
+          text:
+            shiftMode === 'endless'
+              ? `ENDLESS WAITER RUSH started! Stay under $1,000 damage and keep bikes rolling!`
+              : effectiveTutorial
+                ? `Orientation started for ${cleanName}! Clock is paused while you learn.`
+                : `Clocked in as ${cleanName}! Pick the highlighted tool below, then tap the bike.`,
           tone: 'good',
           ttl: 5.5,
         },
@@ -351,7 +467,68 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   startShiftFromIntro: () => {
     if (get().phase === 'intro') {
-      set({ phase: 'playing', introTimer: 0 });
+      shopAudio.playVtwinRev(0.45);
+      set({
+        phase: 'playing',
+        introTimer: 0,
+        bayAnim: {
+          kind: 'roll_on',
+          elapsed: 0,
+          duration: 1.55,
+          targetArenaId: null,
+          source: null,
+          sfxFired: false,
+        },
+        pendingRideOutLaunch: null,
+      });
+    }
+  },
+
+  startRollOffToNextJob: () => {
+    const state = get();
+    if (state.bayAnim.kind !== 'idle') return;
+    shopAudio.playHydraulicLift('down');
+    set({
+      phase: 'playing',
+      torqueActive: false,
+      wiringActive: false,
+      testFireActive: false,
+      bayAnim: {
+        kind: 'roll_off_next',
+        elapsed: 0,
+        duration: 1.15,
+        targetArenaId: null,
+        source: null,
+        sfxFired: false,
+      },
+      pendingRideOutLaunch: null,
+    });
+  },
+
+  startRideOutToArena: (arenaId, source) => {
+    const state = get();
+    if (state.bayAnim.kind !== 'idle') return;
+    shopAudio.playHydraulicLift('down');
+    set({
+      phase: 'playing',
+      torqueActive: false,
+      wiringActive: false,
+      testFireActive: false,
+      bayAnim: {
+        kind: 'ride_out',
+        elapsed: 0,
+        duration: 2.15,
+        targetArenaId: arenaId,
+        source,
+        sfxFired: false,
+      },
+      pendingRideOutLaunch: null,
+    });
+  },
+
+  consumePendingRideOutLaunch: () => {
+    if (get().pendingRideOutLaunch !== null) {
+      set({ pendingRideOutLaunch: null });
     }
   },
 
@@ -362,6 +539,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       set({
         phase: 'extra_bolt',
         pendingExtraBolt: true,
+        activeTestRide: null,
         torqueActive: false,
         wiringActive: false,
       });
@@ -389,10 +567,12 @@ export const useGameStore = create<GameState>((set, get) => ({
       holdProgress: 0,
       holdingActive: false,
       wiringActive: false,
+      activeTestRide: null,
       nextBuddyIn: getInitialBuddyDelay(state.shiftJobs, nextIdx),
       buddy: {
         ...state.buddy,
         active: false,
+        characterId: 'dynabro',
         patience: 0,
       },
       squashEvent: { id: squashCounter++, type: 'jump' },
@@ -525,6 +705,65 @@ export const useGameStore = create<GameState>((set, get) => ({
           : 'ez_out'
         : step.requiredTool;
 
+    const inTrainingShortcut = isTutorialTraining(state.tutorialStep);
+    // Sketchy Flat-Rate Shortcut: use the 1/2" Impact Gun on a Torque Wrench step (72% fast pass / 28% snap!)
+    if (
+      !inTrainingShortcut &&
+      state.activeHazard === 'NONE' &&
+      step.requiredTool === 'torque_wrench' &&
+      state.equippedTool === 'impact_gun'
+    ) {
+      const [px, py, pz] = HOTSPOT_POSITIONS[hotspot];
+      if (Math.random() < 0.72) {
+        const nextStreak = Math.min(5, state.wrenchStreak + 1);
+        const bonus = Math.round(140 * (1 + (nextStreak - 1) * 0.25));
+        shopAudio.playImpactGun();
+        set({
+          wrenchStreak: nextStreak,
+          bestStreak: Math.max(state.bestStreak, nextStreak),
+        });
+        completeCurrentStep(
+          set,
+          get,
+          bonus,
+          'spark',
+          `UGGA-DUGGA SHORTCUT! Sent it with the 1/2" gun — threads held! (${nextStreak}x)`,
+        );
+      } else {
+        const pacing = getJobPacing(state.currentJobIndex);
+        shopAudio.playBoltSnap();
+        set({
+          activeHazard: 'BOLT_STRIPPED',
+          torquePhase: 'extract_heat',
+          torqueActive: false,
+          torchTemp: 20,
+          torchOverheatFlash: 0,
+          wrenchStreak: 0,
+          bayTimer: Math.max(0, state.bayTimer - pacing.snapTimerPenalty),
+          shopDamageTotal: state.shopDamageTotal + pacing.snapDamage,
+          chaosMeter: Math.min(100, state.chaosMeter + pacing.snapChaos),
+          mechanicPose: 'panicked',
+          poseLockTimer: 2.0,
+          cameraShake: { intensity: 'explosion-shake', timeLeft: 0.45, maxTime: 0.45 },
+          squashEvent: { id: squashCounter++, type: 'slam' },
+          particleBursts: [
+            ...state.particleBursts,
+            createBurst('spark', px, py, pz, 22),
+            createBurst('smoke', px, py, pz, 14),
+          ],
+          toasts: [
+            ...state.toasts.slice(-3),
+            {
+              id: toastCounter++,
+              text: `UGGA-DUGGA TOO FAR! Sheared the stud (+$${pacing.snapDamage}, -${pacing.snapTimerPenalty}s) — grab [3] Propane Torch!`,
+              tone: 'bad',
+            },
+          ],
+        });
+      }
+      return;
+    }
+
     if (state.equippedTool !== requiredTool) {
       const pacing = getJobPacing(state.currentJobIndex);
       const usedTool = state.equippedTool ? TOOL_MAP[state.equippedTool] : null;
@@ -544,6 +783,7 @@ export const useGameStore = create<GameState>((set, get) => ({
         shopDamageTotal: state.shopDamageTotal + (usedTool ? penalty : 0),
         bayTimer: Math.max(0, state.bayTimer - timerPenalty),
         chaosMeter: nextChaos,
+        wrenchStreak: usedTool ? 0 : state.wrenchStreak,
         cameraShake: { intensity: 'small-bump', timeLeft: 0.28, maxTime: 0.28 },
         squashEvent: { id: squashCounter++, type: 'slam' },
         particleBursts: [
@@ -569,6 +809,8 @@ export const useGameStore = create<GameState>((set, get) => ({
           torqueActive: true,
           holdProgress: 0,
           holdingActive: false,
+          torchTemp: 20,
+          torchOverheatFlash: 0,
           mechanicPose: 'wrenching',
           activeHotspotFocus: hotspot,
         });
@@ -605,6 +847,8 @@ export const useGameStore = create<GameState>((set, get) => ({
         torquePhase: 'normal',
         holdProgress: 0,
         holdingActive: false,
+        torchTemp: 20,
+        torchOverheatFlash: 0,
         mechanicPose: 'wrenching',
         activeHotspotFocus: hotspot,
         tutorialStep:
@@ -662,15 +906,13 @@ export const useGameStore = create<GameState>((set, get) => ({
       (state.activeHazard !== 'BOLT_STRIPPED' && step.interactionType === 'hold');
 
     if (isHoldStep) {
-      // Allow tapping OR holding to build progress
+      // Cherry-Red torch heat finishes automatically once tick fills holdProgress to 100
       if (state.equippedTool === 'propane_torch') {
         shopAudio.playTorchHiss();
       } else {
         shopAudio.playOilSpill();
       }
-      const nextHold = Math.min(100, state.holdProgress + 24);
-      if (nextHold < 100) {
-        set({ holdProgress: nextHold });
+      if (state.holdProgress < 100) {
         return;
       }
 
@@ -682,6 +924,8 @@ export const useGameStore = create<GameState>((set, get) => ({
           torqueActive: false,
           holdingActive: false,
           holdProgress: 0,
+          torchTemp: 18,
+          torchOverheatFlash: 0,
           torquePhase: 'extract_turn',
           mechanicPose: 'idle',
           particleBursts: [...state.particleBursts, createBurst('smoke', px, py, pz, 14)],
@@ -697,32 +941,63 @@ export const useGameStore = create<GameState>((set, get) => ({
         return;
       }
 
-      // Normal hold task complete -> advance step
-      completeCurrentStep(set, get, 100, 'spark');
+      // Normal torch hold task complete -> advance step
+      completeCurrentStep(set, get, 110, 'spark');
       return;
     }
 
-    // Torque timing check
+    // Torque timing check with dead-center Bullseye Streaks (+2s & up to 2.0x points!)
     const halfWidth =
       (state.frenzyActive ? state.torqueTargetWidth * 0.9 : state.torqueTargetWidth) / 2;
-    const hit = Math.abs(state.torqueNeedle - state.torqueTargetCenter) <= halfWidth;
+    const dist = Math.abs(state.torqueNeedle - state.torqueTargetCenter);
+    const hit = dist <= halfWidth;
+    const isBullseye = hit && dist <= Math.max(3.2, halfWidth * 0.34);
     const [px, py, pz] = HOTSPOT_POSITIONS[step.hotspot];
 
     if (hit) {
-      if (state.equippedTool === 'impact_gun') {
+      const nextStreak = Math.min(5, state.wrenchStreak + 1);
+      const streakMult = 1 + (nextStreak - 1) * 0.25;
+      if (isBullseye) {
+        shopAudio.playCashRegister();
+        shopAudio.playTorqueClick();
+      } else if (state.equippedTool === 'impact_gun') {
         shopAudio.playImpactGun();
       } else {
         shopAudio.playTorqueClick();
       }
+
+      set({
+        wrenchStreak: nextStreak,
+        bestStreak: Math.max(state.bestStreak, nextStreak),
+        bayTimer: isBullseye ? state.bayTimer + 2 : state.bayTimer,
+      });
 
       if (state.torquePhase === 'extract_turn') {
         set({
           activeHazard: 'NONE',
           torquePhase: 'normal',
         });
-        completeCurrentStep(set, get, 140, 'spark', 'Extracted snapped bolt cleanly!');
+        const pts = Math.round((isBullseye ? 200 : 140) * streakMult);
+        completeCurrentStep(
+          set,
+          get,
+          pts,
+          'spark',
+          isBullseye
+            ? `PERFECT EXTRACTION! Bullseye (+2s, ${nextStreak}x Streak)!`
+            : `Extracted snapped bolt cleanly! (${nextStreak}x Streak)`,
+        );
       } else {
-        completeCurrentStep(set, get, 120, 'spark');
+        const pts = Math.round((isBullseye ? 185 : 120) * streakMult);
+        completeCurrentStep(
+          set,
+          get,
+          pts,
+          'spark',
+          isBullseye
+            ? `PERFECT CLICK! Bullseye (+2s, ${nextStreak}x Streak)!`
+            : undefined,
+        );
       }
       return;
     }
@@ -735,6 +1010,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       shopAudio.playBoltSnap();
       set({
         torqueActive: false,
+        wrenchStreak: 0,
         shopDamageTotal: state.shopDamageTotal + extractSlipDamage,
         bayTimer: Math.max(0, state.bayTimer - extractSlipTimer),
         chaosMeter: Math.min(100, state.chaosMeter + Math.max(8, Math.round(pacing.snapChaos * 0.8))),
@@ -768,6 +1044,9 @@ export const useGameStore = create<GameState>((set, get) => ({
       activeHazard: 'BOLT_STRIPPED',
       torquePhase: 'extract_heat',
       torqueActive: false,
+      torchTemp: 20,
+      torchOverheatFlash: 0,
+      wrenchStreak: 0,
       bayTimer: Math.max(0, state.bayTimer - timerPenalty),
       shopDamageTotal: state.shopDamageTotal + extraSnapDamage,
       chaosMeter: Math.min(100, state.chaosMeter + (inTraining ? 6 : pacing.snapChaos)),
@@ -797,9 +1076,150 @@ export const useGameStore = create<GameState>((set, get) => ({
     });
   },
 
+  completeDegreaseScrub: () => {
+    const state = get();
+    if (!state.torqueActive || state.phase !== 'playing') return;
+    const nextStreak = Math.min(5, state.wrenchStreak + 1);
+    const bonus = Math.round(110 * (1 + (nextStreak - 1) * 0.25));
+    shopAudio.playTorqueClick();
+    set({
+      wrenchStreak: nextStreak,
+      bestStreak: Math.max(state.bestStreak, nextStreak),
+    });
+    completeCurrentStep(
+      set,
+      get,
+      bonus,
+      'spark',
+      `Spotless! Zero sludge left on the case (${nextStreak}x Streak)!`,
+    );
+  },
+
+  resolveTestFire: (result: 'perfect' | 'backfire') => {
+    const state = get();
+    if (!state.testFireActive) return;
+    const job = state.shiftJobs[state.currentJobIndex];
+    const [ex, ey, ez] = HOTSPOT_POSITIONS.exhaust;
+    const isPerfect = result === 'perfect';
+    if (isPerfect) {
+      shopAudio.playVtwinRev(0.95);
+    } else {
+      shopAudio.playBackfire();
+    }
+    shopAudio.playCelebrate();
+
+    const underParBonus = state.bayTimer > 0 ? Math.round(state.bayTimer * 6) : 0;
+    const revBonus = isPerfect ? 200 : 0;
+    const nextBayTimer = isPerfect ? state.bayTimer + 3 : state.bayTimer;
+    const isEndless = state.shiftMode === 'endless';
+    const isLastJob = !isEndless && state.currentJobIndex >= state.shiftJobs.length - 1;
+
+    let nextShiftJobs = state.shiftJobs;
+    if (isEndless && state.currentJobIndex >= state.shiftJobs.length - 1) {
+      const template = SHIFT_JOBS[Math.floor(Math.random() * SHIFT_JOBS.length)];
+      const nextNum = state.shiftJobs.length + 1;
+      const rushJob: JobDefinition = {
+        ...template,
+        id: `${template.id}-rush-${nextNum}`,
+        dayLabel: `BIKE #${nextNum} • RUSH`,
+        parSeconds: Math.max(26, Math.round(template.parSeconds * 0.88)),
+      };
+      nextShiftJobs = [...state.shiftJobs, rushJob];
+    }
+
+    const progressRes = recordJobCompletedProgress(state.careerProgress);
+    const mergedUnlocks = Array.from(
+      new Set([...state.recentUnlockedCharacters, ...progressRes.newlyUnlocked]),
+    );
+    const unlockToasts: ShopToast[] = progressRes.newlyUnlocked.map((cid) => ({
+      id: toastCounter++,
+      text: `NEW TECH UNLOCKED: ${CHARACTER_MODELS[cid].displayName} is now playable!`,
+      tone: 'good',
+      ttl: 6.5,
+    }));
+
+    set({
+      testFireActive: false,
+      shiftJobs: nextShiftJobs,
+      bayTimer: nextBayTimer,
+      billedHoursTotal: Number((state.billedHoursTotal + job.billedHours).toFixed(2)),
+      jobsCompleted: state.jobsCompleted + 1,
+      careerProgress: progressRes.next,
+      recentUnlockedCharacters: mergedUnlocks,
+      flatRateScore: state.flatRateScore + revBonus + 250 + underParBonus,
+      chaosMeter: Math.max(0, state.chaosMeter - 15),
+      mechanicPose: isPerfect ? 'celebrate' : 'facepalm',
+      poseLockTimer: 1.8,
+      squashEvent: { id: squashCounter++, type: isPerfect ? 'jump' : 'slam' },
+      particleBursts: [
+        ...state.particleBursts,
+        createBurst(isPerfect ? 'spark' : 'smoke', ex, ey, ez, isPerfect ? 26 : 22),
+      ],
+      phase: 'job_complete',
+      pendingExtraBolt: false,
+      jobCompleteTimer: 0,
+      toasts: [
+        ...state.toasts.slice(-3),
+        {
+          id: toastCounter++,
+          text: isLastJob
+            ? 'Final bike ready! Take a test ride — then check the extra bolt tray!'
+            : isPerfect
+              ? `CLEAN TEST FIRE! V-Twin roars (+200 pts, +3s)! Pick a track to test ride!`
+              : `COUGH! Rear cylinder backfired — pick a track to test ride it!`,
+          tone: isPerfect ? 'good' : 'comedy',
+        },
+        ...unlockToasts,
+      ],
+    });
+  },
+
+  beginJobTestRide: () => {
+    const state = get();
+    const job = state.shiftJobs[state.currentJobIndex] ?? state.shiftJobs[0];
+    shopAudio.stopShopRadio();
+    set({
+      activeTestRide: {
+        jobTitle: job.title,
+        bikeName: job.bikeName,
+        isLastStandardJob:
+          state.shiftMode === 'standard' && state.currentJobIndex >= state.shiftJobs.length - 1,
+      },
+    });
+  },
+
+  clearActiveTestRide: () => {
+    if (get().activeTestRide !== null) {
+      set({ activeTestRide: null });
+    }
+  },
+
+  returnFromJobTestRide: () => {
+    const state = get();
+    const finishingShift =
+      state.shiftMode === 'standard' && state.currentJobIndex >= state.shiftJobs.length - 1;
+    set({ activeTestRide: null });
+    if (!finishingShift) {
+      shopAudio.startShopRadio();
+    }
+    get().advanceToNextJob();
+  },
+
   resolveWiringSuccess: () => {
     shopAudio.playCashRegister();
-    completeCurrentStep(set, get, 160, 'electric', 'Harness spliced & heat-shrunk!');
+    const state = get();
+    const nextStreak = Math.min(5, state.wrenchStreak + 1);
+    set({
+      wrenchStreak: nextStreak,
+      bestStreak: Math.max(state.bestStreak, nextStreak),
+    });
+    completeCurrentStep(
+      set,
+      get,
+      Math.round(160 * (1 + (nextStreak - 1) * 0.25)),
+      'electric',
+      `Harness spliced & heat-shrunk! (${nextStreak}x Streak)`,
+    );
   },
 
   failWiring: (reason: string) => {
@@ -811,6 +1231,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     shopAudio.playElectricShort();
     set({
       wiringActive: false,
+      wrenchStreak: 0,
       activeHazard: 'BREAKER_BLOWN',
       breakerBlown: true,
       mechanicPose: 'electrocuted',
@@ -938,6 +1359,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     } else {
       shopAudio.playBuddyBoing();
     }
+    const buddyName = getShopBuddyMeta(state.buddy.characterId).displayName;
     set({
       buddy: {
         ...state.buddy,
@@ -955,7 +1377,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           id: toastCounter++,
           text: wasTutorialBuddy
             ? 'Orientation complete! Flat-Rate Clock is LIVE — finish Step 3!'
-            : 'Shooed shop buddy back to the coffee pot!',
+            : `Shooed ${buddyName} back to the coffee pot!`,
           tone: wasTutorialBuddy ? 'good' : 'comedy',
         },
       ],
@@ -968,9 +1390,17 @@ export const useGameStore = create<GameState>((set, get) => ({
 
     if (choice === 'teardown') {
       shopAudio.playTorqueClick();
+      const nextActualSeconds = state.totalActualSeconds + 15;
+      const eff = computeEfficiencyRating(state.billedHoursTotal || 1, nextActualSeconds);
+      const shiftRes = recordShiftCompletedProgress(eff, state.careerProgress);
+      const mergedUnlocks = Array.from(
+        new Set([...state.recentUnlockedCharacters, ...shiftRes.newlyUnlocked]),
+      );
       set({
         pendingExtraBolt: false,
-        totalActualSeconds: state.totalActualSeconds + 15,
+        totalActualSeconds: nextActualSeconds,
+        careerProgress: shiftRes.next,
+        recentUnlockedCharacters: mergedUnlocks,
         extraBoltOutcome:
           'You tore the fairing back down and installed the mystery 10mm bolt (+15s, $0 comeback).',
         phase: 'shift_complete',
@@ -979,12 +1409,20 @@ export const useGameStore = create<GameState>((set, get) => ({
       return;
     }
 
+    const shiftEff = computeEfficiencyRating(state.billedHoursTotal || 1, state.totalActualSeconds);
+    const shiftRes = recordShiftCompletedProgress(shiftEff, state.careerProgress);
+    const mergedUnlocks = Array.from(
+      new Set([...state.recentUnlockedCharacters, ...shiftRes.newlyUnlocked]),
+    );
+
     const comeback = Math.random() < 0.5;
     if (comeback) {
       shopAudio.playBoltSnap();
       set({
         pendingExtraBolt: false,
         shopDamageTotal: state.shopDamageTotal + 320,
+        careerProgress: shiftRes.next,
+        recentUnlockedCharacters: mergedUnlocks,
         extraBoltOutcome:
           'COMEBACK ALERT! That "extra" bolt held the customer’s rear brake caliper bracket! (+$320 comeback penalty)',
         phase: 'shift_complete',
@@ -994,6 +1432,8 @@ export const useGameStore = create<GameState>((set, get) => ({
       set({
         pendingExtraBolt: false,
         flatRateScore: state.flatRateScore + 200,
+        careerProgress: shiftRes.next,
+        recentUnlockedCharacters: mergedUnlocks,
         extraBoltOutcome:
           'Weight reduction bro! Bike rolled out clean with zero rattles (+200 bonus pts)!',
         phase: 'shift_complete',
@@ -1008,7 +1448,14 @@ export const useGameStore = create<GameState>((set, get) => ({
       phase: 'clock_in',
       torqueActive: false,
       wiringActive: false,
+      testFireActive: false,
       pendingExtraBolt: false,
+      activeTestRide: null,
+      bayAnim: IDLE_BAY_ANIM,
+      pendingRideOutLaunch: null,
+      wrenchStreak: 0,
+      torchTemp: 18,
+      torchOverheatFlash: 0,
     });
   },
 
@@ -1026,6 +1473,98 @@ export const useGameStore = create<GameState>((set, get) => ({
           : { ...nextShake, timeLeft: rem };
     }
 
+    // Freeze simulation while GameHUD consumes the completed 3D ride-out handoff
+    if (state.pendingRideOutLaunch !== null) {
+      return;
+    }
+
+    // Advance 3D bay lift / roll-on / roll-off / ride-out choreography while pausing clock & hazards
+    if (state.bayAnim.kind !== 'idle') {
+      const prevElapsed = state.bayAnim.elapsed;
+      const nextElapsed = Math.min(state.bayAnim.duration, prevElapsed + delta);
+      const { kind, duration, targetArenaId, source, sfxFired } = state.bayAnim;
+
+      if (kind === 'roll_on') {
+        let fired = sfxFired;
+        if (!fired && nextElapsed >= 0.85) {
+          shopAudio.playHydraulicLift('up');
+          fired = true;
+        }
+        if (nextElapsed >= duration) {
+          set({
+            bayAnim: IDLE_BAY_ANIM,
+            cameraShake: nextShake,
+          });
+        } else {
+          set({
+            bayAnim: { ...state.bayAnim, elapsed: nextElapsed, sfxFired: fired },
+            cameraShake: nextShake,
+          });
+        }
+        return;
+      }
+
+      if (kind === 'roll_off_next') {
+        let fired = sfxFired;
+        if (!fired && nextElapsed >= 0.5) {
+          shopAudio.playVtwinRev(0.5);
+          fired = true;
+        }
+        if (nextElapsed >= duration) {
+          set({
+            bayAnim: IDLE_BAY_ANIM,
+            cameraShake: nextShake,
+          });
+          get().advanceToNextJob();
+        } else {
+          set({
+            bayAnim: { ...state.bayAnim, elapsed: nextElapsed, sfxFired: fired },
+            cameraShake: nextShake,
+          });
+        }
+        return;
+      }
+
+      if (kind === 'ride_out') {
+        let fired = sfxFired;
+        let nextBursts = state.particleBursts;
+        if (!fired && nextElapsed >= 0.65) {
+          shopAudio.playVtwinRev(0.95);
+          fired = true;
+          const [ex, ey, ez] = HOTSPOT_POSITIONS.exhaust;
+          nextBursts = [
+            ...nextBursts,
+            createBurst('smoke', ex - 0.15, Math.max(0.28, ey - 0.65), ez, 18),
+            createBurst('spark', ex, Math.max(0.32, ey - 0.58), ez, 12),
+          ];
+        }
+        if (nextElapsed >= duration) {
+          const job = state.shiftJobs[Math.min(state.currentJobIndex, state.shiftJobs.length - 1)] ?? state.shiftJobs[0];
+          const chosenArena: BayRideOutArenaId = targetArenaId ?? 'stunt_lot';
+          const chosenSource = source ?? 'job_test_ride';
+          set({
+            bayAnim: IDLE_BAY_ANIM,
+            pendingRideOutLaunch: {
+              arenaId: chosenArena,
+              bikeSprite: resolveBikeModelId(job.bikeModelId ?? job.bikeSprite),
+              characterId: state.playerCharacterId,
+              buff: state.shopDamageTotal <= 150 ? 'tuned_engine' : 'fresh_tires',
+              source: chosenSource,
+            },
+            particleBursts: nextBursts,
+            cameraShake: nextShake,
+          });
+        } else {
+          set({
+            bayAnim: { ...state.bayAnim, elapsed: nextElapsed, sfxFired: fired },
+            particleBursts: nextBursts,
+            cameraShake: nextShake,
+          });
+        }
+        return;
+      }
+    }
+
     if (state.phase === 'intro') {
       if (nextShake !== state.cameraShake) {
         set({ cameraShake: nextShake });
@@ -1034,12 +1573,10 @@ export const useGameStore = create<GameState>((set, get) => ({
     }
 
     if (state.phase === 'job_complete') {
-      const nextDone = state.jobCompleteTimer - delta;
-      if (nextDone <= 0) {
-        get().advanceToNextJob();
-      } else {
-        set({ jobCompleteTimer: nextDone, cameraShake: nextShake });
-      }
+      set({
+        jobCompleteTimer: state.jobCompleteTimer + delta,
+        ...(nextShake !== state.cameraShake ? { cameraShake: nextShake } : {}),
+      });
       return;
     }
 
@@ -1053,7 +1590,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     const job = state.shiftJobs[state.currentJobIndex];
     const pacing = getJobPacing(state.currentJobIndex);
     const step = job?.steps[state.currentStepIndex];
-    const inTraining = isTutorialTraining(state.tutorialStep);
+    const inTraining = isTutorialTraining(state.tutorialStep) || state.testFireActive;
 
     const nextBayTimer = inTraining ? state.bayTimer : Math.max(0, state.bayTimer - delta);
     const nextJobElapsed = inTraining ? state.jobElapsedSeconds : state.jobElapsedSeconds + delta;
@@ -1095,28 +1632,46 @@ export const useGameStore = create<GameState>((set, get) => ({
     const writerPose: ServiceWriterPose =
       nextChaos >= 50 || state.currentJobIndex >= state.shiftJobs.length - 1 ? 'pacing' : 'calm';
 
-    // Torque needle & Hold progress updates (runs outside React render tree!)
+    // Torque needle & Cherry-Red Torch Feather updates (runs outside React render tree!)
     let nextNeedle = state.torqueNeedle;
     let nextDir = state.torqueDirection;
     let nextHold = state.holdProgress;
+    let nextTorchTemp = state.torchTemp;
+    let nextTorchFlash = Math.max(0, state.torchOverheatFlash - delta);
+    let extraToastsRefToast = false;
     let shouldCompleteHold = false;
 
     if (state.torqueActive && step) {
-      const isHold =
+      const isTorch =
         state.torquePhase === 'extract_heat' ||
-        (state.activeHazard !== 'BOLT_STRIPPED' && step.interactionType === 'hold');
+        (state.activeHazard !== 'BOLT_STRIPPED' &&
+          step.interactionType === 'hold' &&
+          step.requiredTool === 'propane_torch');
+      const isDegrease =
+        state.activeHazard !== 'BOLT_STRIPPED' &&
+        step.interactionType === 'hold' &&
+        step.requiredTool !== 'propane_torch';
 
-      if (isHold) {
+      if (isTorch) {
         if (state.holdingActive) {
-          const duration =
-            state.torquePhase === 'extract_heat' ? 1.35 : step.holdDuration ?? 1.3;
-          const speedMult = nextFrenzy ? 2.0 : 1.0;
-          nextHold = Math.min(100, nextHold + (100 / duration) * delta * speedMult);
+          nextTorchTemp = Math.min(100, nextTorchTemp + delta * 68);
+        } else {
+          nextTorchTemp = Math.max(10, nextTorchTemp - delta * 46);
+        }
+        if (nextTorchTemp >= 58 && nextTorchTemp <= 84) {
+          nextHold = Math.min(100, nextHold + delta * (nextFrenzy ? 95 : 70));
           if (nextHold >= 100) {
             shouldCompleteHold = true;
           }
+        } else if (nextTorchTemp >= 95) {
+          nextTorchTemp = 44;
+          nextHold = Math.max(0, nextHold - 18);
+          nextChaos = Math.min(100, nextChaos + 5);
+          nextTorchFlash = 0.65;
+          shopAudio.playOilSpill();
+          extraToastsRefToast = true;
         }
-      } else {
+      } else if (!isDegrease) {
         const tutorialSlowdown = state.tutorialStep === 'complete_torque_bar' ? 0.85 : 1.0;
         const extractSlowdown = state.torquePhase === 'extract_turn' ? 0.85 : 1.0;
         const speed =
@@ -1144,11 +1699,17 @@ export const useGameStore = create<GameState>((set, get) => ({
     if (!inTraining && !state.buddy.active && !state.wiringActive && !state.torqueActive) {
       nextBuddyTimer -= delta;
       if (nextBuddyTimer <= 0 && job) {
+        const nextBuddyId =
+          state.currentJobIndex === 0 && state.buddy.dismissedCount === 0
+            ? 'dynabro'
+            : pickNextShopBuddyId(state.playerCharacterId, state.buddy.characterId);
+        const buddyMeta = getShopBuddyMeta(nextBuddyId);
         const line = SHOP_BUDDY_LINES[Math.floor(Math.random() * SHOP_BUDDY_LINES.length)];
         shopAudio.playBuddyBoing();
         nextBuddyState = {
           ...state.buddy,
           active: true,
+          characterId: nextBuddyId,
           pose: Math.random() < 0.35 ? 'borrowing' : 'talking',
           line,
           patience: pacing.buddyPatience,
@@ -1158,7 +1719,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           ...extraToasts.slice(-3),
           {
             id: toastCounter++,
-            text: 'Shop Buddy wandered into the bay! Click him or press [E] to dismiss!',
+            text: `${buddyMeta.displayName} wandered into the bay! Click them or press [E] to shoo!`,
             tone: 'comedy',
           },
         ];
@@ -1167,6 +1728,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       const remPatience = state.buddy.patience - delta;
       if (remPatience <= 0) {
         // Knocked over oil pan!
+        const buddyName = getShopBuddyMeta(state.buddy.characterId).displayName;
         shopAudio.playOilSpill();
         extraDamage += 60;
         if (extraSpills.length < 4) {
@@ -1189,7 +1751,7 @@ export const useGameStore = create<GameState>((set, get) => ({
           ...extraToasts.slice(-3),
           {
             id: toastCounter++,
-            text: 'Buddy knocked over an oil drain pan (+$60 damage) and wandered off!',
+            text: `${buddyName} knocked over an oil drain pan (+$60 damage) and wandered off!`,
             tone: 'bad',
           },
         ];
@@ -1212,13 +1774,53 @@ export const useGameStore = create<GameState>((set, get) => ({
       torqueNeedle: nextNeedle,
       torqueDirection: nextDir,
       holdProgress: nextHold,
+      torchTemp: nextTorchTemp,
+      torchOverheatFlash: nextTorchFlash,
       buddy: nextBuddyState,
       nextBuddyIn: nextBuddyTimer,
       oilSpills: extraSpills,
       shopDamageTotal: extraDamage,
-      toasts: extraToasts,
+      toasts: extraToastsRefToast
+        ? [
+            ...extraToasts.slice(-3),
+            {
+              id: toastCounter++,
+              text: 'WATCH THE PAINT! Feather the torch inside Cherry-Red (58%–84%)!',
+              tone: 'warn',
+            },
+          ]
+        : extraToasts,
       cameraShake: nextShake,
     });
+
+    if (state.shiftMode === 'endless' && !state.testFireActive && (extraDamage >= 1000 || nextBayTimer <= 0)) {
+      shopAudio.stopShopRadio();
+      const endlessEff = computeEfficiencyRating(state.billedHoursTotal || 1, nextTotalActual);
+      const shiftRes = recordShiftCompletedProgress(endlessEff, state.careerProgress);
+      const mergedUnlocks = Array.from(
+        new Set([...state.recentUnlockedCharacters, ...shiftRes.newlyUnlocked]),
+      );
+      set({
+        phase: 'shift_complete',
+        torqueActive: false,
+        wiringActive: false,
+        testFireActive: false,
+        careerProgress: shiftRes.next,
+        recentUnlockedCharacters: mergedUnlocks,
+        toasts: [
+          ...extraToasts.slice(-3),
+          {
+            id: toastCounter++,
+            text:
+              extraDamage >= 1000
+                ? 'ENDLESS RUSH OVER! Hit the $1,000 shop damage cap!'
+                : 'ENDLESS RUSH OVER! Bay clock ran dry!',
+            tone: 'bad',
+          },
+        ],
+      });
+      return;
+    }
 
     if (shouldCompleteHold) {
       get().attemptTorqueStop();
@@ -1257,6 +1859,7 @@ function completeCurrentStep(
       nextBuddy = {
         ...state.buddy,
         active: true,
+        characterId: 'dynabro',
         pose: 'talking',
         line: 'Hey rookie! Click me or press [E] to shoo me out of your bay!',
         patience: 99,
@@ -1292,41 +1895,28 @@ function completeCurrentStep(
     return;
   }
 
-  // Job finished!
-  shopAudio.playCelebrate();
-  const isLastJob = state.currentJobIndex >= state.shiftJobs.length - 1;
-  const underParBonus = state.bayTimer > 0 ? Math.round(state.bayTimer * 6) : 0;
-
+  // Last step done -> trigger 3.5s Test-Fire Rev-Match Finale (clock paused during finale!)
+  shopAudio.playTorqueClick();
   set({
     torqueActive: false,
     holdingActive: false,
     holdProgress: 0,
+    torchTemp: 18,
+    torchOverheatFlash: 0,
     wiringActive: false,
     activeHazard: 'NONE',
     torquePhase: 'normal',
-    tutorialStep: state.tutorialStep === 'graduated' ? 'inactive' : state.tutorialStep,
-    billedHoursTotal: Number((state.billedHoursTotal + job.billedHours).toFixed(2)),
-    jobsCompleted: state.jobsCompleted + 1,
-    flatRateScore: state.flatRateScore + bonusPoints + 250 + underParBonus,
-    chaosMeter: Math.max(0, state.chaosMeter - 15),
+    testFireActive: true,
+    flatRateScore: state.flatRateScore + bonusPoints,
     mechanicPose: 'celebrate',
-    poseLockTimer: 2.0,
-    squashEvent: { id: squashCounter++, type: 'jump' },
-    particleBursts: [
-      ...state.particleBursts,
-      createBurst('spark', 0, 1.6, 0, 26),
-      createBurst(particleKind, px, py, pz, 18),
-    ],
-    phase: isLastJob ? 'extra_bolt' : 'job_complete',
-    pendingExtraBolt: isLastJob,
-    jobCompleteTimer: isLastJob ? 0 : 2.1,
+    poseLockTimer: 1.0,
+    tutorialStep: state.tutorialStep === 'graduated' ? 'inactive' : state.tutorialStep,
+    particleBursts: [...state.particleBursts, createBurst(particleKind, px, py, pz, 18)],
     toasts: [
       ...state.toasts.slice(-3),
       {
         id: toastCounter++,
-        text: isLastJob
-          ? 'WAIT A SECOND! There is one mystery bolt left in the tray...'
-          : `${job.title} FLAGGED (+${job.billedHours.toFixed(1)} billed hrs)!`,
+        text: customToast ?? 'All bolts done! Test-fire the V-Twin to roll it out!',
         tone: 'good',
       },
     ],

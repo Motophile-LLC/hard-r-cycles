@@ -5,6 +5,7 @@ import {
   Camera,
   ChevronLeft,
   ChevronRight,
+  Flame,
   LayoutGrid,
   MapPin,
   RotateCcw,
@@ -666,7 +667,7 @@ export function ShopFloorHUD() {
 
           <nav
             aria-label="Shop floor navigation"
-            className="pointer-events-auto mx-auto grid w-full max-w-2xl grid-cols-5 gap-1 rounded-2xl border-3 border-black bg-zinc-900/95 p-1 shadow-[5px_5px_0px_#000] sm:flex sm:w-auto sm:items-center sm:justify-center sm:gap-2 sm:border-4 sm:p-1.5 sm:shadow-[6px_6px_0px_#000]"
+            className="pointer-events-auto mx-auto grid w-full max-w-3xl grid-cols-6 gap-1 rounded-2xl border-3 border-black bg-zinc-900/95 p-1 shadow-[5px_5px_0px_#000] sm:flex sm:w-auto sm:items-center sm:justify-center sm:gap-2 sm:border-4 sm:p-1.5 sm:shadow-[6px_6px_0px_#000]"
           >
             <button
               type="button"
@@ -732,6 +733,15 @@ export function ShopFloorHUD() {
                 className="h-4 w-4 shrink-0 object-contain sm:h-5 sm:w-5"
               />
               <span className="leading-none">Bays</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => useShopStore.getState().enterStuntLot()}
+              className="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl border-2 border-black bg-orange-500 px-1 py-1.5 text-[9px] font-black uppercase text-black hover:bg-orange-400 sm:flex-row sm:gap-1.5 sm:px-2.5 sm:py-2 sm:text-[11px]"
+            >
+              <Flame className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+              <span className="leading-none">Stunt Lot</span>
             </button>
 
             <button
