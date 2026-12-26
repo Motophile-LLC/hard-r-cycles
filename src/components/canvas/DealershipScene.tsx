@@ -7,6 +7,10 @@ import { ShopWallAtlas3D } from '@/features/atlas/ShopWallAtlas3D';
 import { registerShopCanvasCapturer } from '@/features/selfie-contest/canvasCaptureBridge';
 import { SelfieWinnerBoard3D } from '@/features/selfie-contest/SelfieWinnerBoard3D';
 import { ShopTvProp3D } from '@/features/skit-madlibs/ShopTvProp3D';
+import {
+  ENABLE_SELFIE_STATION,
+  ENABLE_SKIT_MODULE,
+} from '@/lib/featureFlags';
 import { useShopStore } from '@/store/useShopStore';
 import type { CameraFocusZone } from '@/types/shop';
 import { useCoarsePointer } from '@/utils/useCoarsePointer';
@@ -144,8 +148,12 @@ export function DealershipScene() {
 
       {/* Live interactive 3D boards & rolling CRT TV integrated into the master shop */}
       <ShopWallAtlas3D position={[-8.08, 2.42, 3.85]} rotationY={Math.PI / 2} />
-      <SelfieWinnerBoard3D position={[-8.08, 2.52, -3.95]} rotationY={Math.PI / 2} />
-      <ShopTvProp3D position={[-2.15, 0.0, 4.65]} rotationY={0.42} />
+      {ENABLE_SELFIE_STATION ? (
+        <SelfieWinnerBoard3D position={[-8.08, 2.52, -3.95]} rotationY={Math.PI / 2} />
+      ) : null}
+      {ENABLE_SKIT_MODULE ? (
+        <ShopTvProp3D position={[-2.15, 0.0, 4.65]} rotationY={0.42} />
+      ) : null}
       <group position={[2.25, 3.12, -5.46]} scale={0.68}>
         <FlatRateMasterPoster position={[0, 0, 0]} />
       </group>

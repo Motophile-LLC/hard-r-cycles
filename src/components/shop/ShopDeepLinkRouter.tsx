@@ -5,6 +5,10 @@ import { useEffect, useRef } from 'react';
 import { parseSelfieCharacterParam } from '@/features/selfie-contest/gates';
 import { useStuntStore } from '@/features/stunt-lot/useStuntStore';
 import { trackShopEvent } from '@/lib/analytics';
+import {
+  ENABLE_SELFIE_STATION,
+  ENABLE_SKIT_MODULE,
+} from '@/lib/featureFlags';
 import { useShopStore } from '@/store/useShopStore';
 import type { RackFilter, ShopProduct, StaffId } from '@/types/shop';
 
@@ -238,6 +242,7 @@ export function ShopDeepLinkRouter() {
           break;
         case 'selfies':
         case 'selfie': {
+          if (!ENABLE_SELFIE_STATION) break;
           const targetChar = parseSelfieCharacterParam(
             searchParams.get('character'),
           );
@@ -246,11 +251,13 @@ export function ShopDeepLinkRouter() {
         }
         case 'skit':
         case 'madlibs':
+          if (!ENABLE_SKIT_MODULE) break;
           store.openSkitTv('skit');
           break;
         case 'tv':
         case 'episodes':
         case 'shoptv':
+          if (!ENABLE_SKIT_MODULE) break;
           store.openSkitTv('archive');
           break;
         default:

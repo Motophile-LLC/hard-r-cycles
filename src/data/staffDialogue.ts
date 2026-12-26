@@ -9,6 +9,10 @@ import {
   buildEpisodeLoreDialogue,
   matchEpisodeLoreForQuery,
 } from '@/features/skit-madlibs/episodeMatcher';
+import {
+  ENABLE_SELFIE_STATION,
+  ENABLE_SKIT_MODULE,
+} from '@/lib/featureFlags';
 import type {
   EpisodeKnowledgeRecord,
   ResolvedNpcMemoryState,
@@ -48,7 +52,9 @@ const QUICK_REPLIES: Record<StaffId, { label: string; query: string }[]> = {
     { label: 'Got hoodies?', query: 'hoodie' },
     { label: 'How do sizes fit?', query: 'sizing fit fabric cotton' },
     { label: "Where's my order?", query: 'where is my order shipping tracking status' },
-    { label: 'New cartoon episode?', query: 'cartoon episode shop tv' },
+    ...(ENABLE_SKIT_MODULE
+      ? [{ label: 'New cartoon episode?', query: 'cartoon episode shop tv' }]
+      : []),
     { label: 'My shop status / VIP?', query: 'vip secret stash status tier' },
   ],
   dick: [
@@ -56,14 +62,18 @@ const QUICK_REPLIES: Record<StaffId, { label: string; query: string }[]> = {
     { label: 'VIN Diag Counter', query: 'vin diagnostic repair' },
     { label: "Where's my order?", query: 'where is my order shipping tracking status' },
     { label: 'Flat Rate tips', query: 'flat rate panic game tips' },
-    { label: 'New cartoon episode?', query: 'cartoon episode shop tv' },
+    ...(ENABLE_SKIT_MODULE
+      ? [{ label: 'New cartoon episode?', query: 'cartoon episode shop tv' }]
+      : []),
     { label: 'My shop status / VIP?', query: 'vip secret stash status tier' },
   ],
   scooter: [
     { label: 'What should I buy?', query: 'recommend merch tee' },
     { label: "Where's my order?", query: 'where is my order shipping tracking status' },
     { label: 'How do I play Bays?', query: 'game flat rate bay sockets' },
-    { label: 'New cartoon episode?', query: 'cartoon episode shop tv' },
+    ...(ENABLE_SKIT_MODULE
+      ? [{ label: 'New cartoon episode?', query: 'cartoon episode shop tv' }]
+      : []),
     { label: 'Drop any wrenches today?', query: 'wrench dropped' },
   ],
 };
@@ -663,7 +673,7 @@ function resolveStaffReplyCore(
   }
 
   // 3.5. In-Site Selfie Contest Station
-  if (/selfie|photo|contest|picture|winner board|booth/.test(q)) {
+  if (ENABLE_SELFIE_STATION && /selfie|photo|contest|picture|winner board|booth/.test(q)) {
     return {
       staffId,
       portraitId:
@@ -693,6 +703,7 @@ function resolveStaffReplyCore(
 
   // 3.6. HardRToons Episode & Shop TV Lore ($0 local keyword/tag matching)
   if (
+    ENABLE_SKIT_MODULE &&
     episodes.length > 0 &&
     (!/\b(?:tee|tees|shirt|shirts|hoodie|hoodies|apparel|buy|rack)\b/i.test(q) ||
       /\b(?:episode|cartoon|skit|tv|show|watch|hardrtoons)\b/i.test(q))

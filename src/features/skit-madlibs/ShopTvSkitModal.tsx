@@ -25,6 +25,7 @@ import { SsoSignInButtons } from '@/components/auth/SsoSignInButtons';
 import { resolveStaffReply } from '@/data/staffDialogue';
 import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
 import { trackShopEvent } from '@/lib/analytics';
+import { ENABLE_SKIT_MODULE } from '@/lib/featureFlags';
 import { useShopStore } from '@/store/useShopStore';
 import type {
   EpisodeKnowledgeRecord,
@@ -45,6 +46,11 @@ function formatPhaseDeadline(iso: string): string {
 }
 
 export function ShopTvSkitModal() {
+  if (!ENABLE_SKIT_MODULE) return null;
+  return <ShopTvSkitModalInner />;
+}
+
+function ShopTvSkitModalInner() {
   const openDrawer = useShopStore((s) => s.openDrawer);
   const skitInitialTab = useShopStore((s) => s.skitInitialTab);
   const authAccessToken = useShopStore((s) => s.authAccessToken);

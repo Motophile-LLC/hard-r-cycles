@@ -15,6 +15,7 @@ import {
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { SsoSignInButtons } from '@/components/auth/SsoSignInButtons';
+import { ENABLE_SELFIE_STATION } from '@/lib/featureFlags';
 import { getSupabaseBrowserAuthClient } from '@/lib/supabaseClient';
 import { useShopStore } from '@/store/useShopStore';
 import type {
@@ -595,15 +596,17 @@ export function AccountModal() {
                     </div>
                   </div>
 
-                  <label className="flex min-h-12 cursor-pointer items-center gap-2 text-xs font-bold text-zinc-800">
-                    <input
-                      type="checkbox"
-                      checked={vCircleOptIn}
-                      onChange={(e) => setVCircleOptIn(e.target.checked)}
-                      className="h-5 w-5 accent-emerald-500"
-                    />
-                    V&apos;s Exclusive Circle (Opt into V&apos;s Selfie Contest Booth)
-                  </label>
+                  {ENABLE_SELFIE_STATION ? (
+                    <label className="flex min-h-12 cursor-pointer items-center gap-2 text-xs font-bold text-zinc-800">
+                      <input
+                        type="checkbox"
+                        checked={vCircleOptIn}
+                        onChange={(e) => setVCircleOptIn(e.target.checked)}
+                        className="h-5 w-5 accent-emerald-500"
+                      />
+                      V&apos;s Exclusive Circle (Opt into V&apos;s Selfie Contest Booth)
+                    </label>
+                  ) : null}
 
                   <label className="flex min-h-12 cursor-pointer items-center gap-2 text-xs font-bold text-zinc-800">
                     <input

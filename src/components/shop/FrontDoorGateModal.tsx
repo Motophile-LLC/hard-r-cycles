@@ -3,10 +3,16 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
+import { ENABLE_AGE_GATE } from '@/lib/featureFlags';
 import { useShopStore } from '@/store/useShopStore';
 import { withSpriteVersion } from '@/utils/spriteVersion';
 
 export function FrontDoorGateModal() {
+  if (!ENABLE_AGE_GATE) return null;
+  return <FrontDoorGateModalInner />;
+}
+
+function FrontDoorGateModalInner() {
   const isAgeVerified = useShopStore((s) => s.isAgeVerified);
   const dialogRef = useRef<HTMLDialogElement>(null);
 

@@ -27,6 +27,7 @@ import {
 } from 'react';
 import { SsoSignInButtons } from '@/components/auth/SsoSignInButtons';
 import { trackShopEvent } from '@/lib/analytics';
+import { ENABLE_SELFIE_STATION } from '@/lib/featureFlags';
 import { useShopStore } from '@/store/useShopStore';
 import type { UserProfile } from '@/types/shop';
 import { ArSelfieCameraBooth } from './ArSelfieCameraBooth';
@@ -69,6 +70,11 @@ function formatCountdown(iso: string): string {
 }
 
 export function SelfieContestModal() {
+  if (!ENABLE_SELFIE_STATION) return null;
+  return <SelfieContestModalInner />;
+}
+
+function SelfieContestModalInner() {
   const openDrawer = useShopStore((s) => s.openDrawer);
   const selfieInitialCharacter = useShopStore((s) => s.selfieInitialCharacter);
   const authAccessToken = useShopStore((s) => s.authAccessToken);

@@ -5,6 +5,11 @@ import { resolveCharacterModelId } from '@/data/modelRegistry';
 import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
 import { useStuntStore } from '@/features/stunt-lot/useStuntStore';
 import { trackShopEvent } from '@/lib/analytics';
+import {
+  ENABLE_AGE_GATE,
+  ENABLE_SELFIE_STATION,
+  ENABLE_SKIT_MODULE,
+} from '@/lib/featureFlags';
 import type {
   ActiveAmbientCustomer,
   AmbientCustomerEvent,
@@ -170,7 +175,7 @@ export const useShopStore = create<ShopStore>()(
   persist(
     (set, get) => ({
       hasHydrated: false,
-      isAgeVerified: false,
+      isAgeVerified: !ENABLE_AGE_GATE,
       viewMode: 'FLOOR',
       activeBayIndex: 1,
       cameraFocus: 'OVERVIEW',
@@ -242,7 +247,8 @@ export const useShopStore = create<ShopStore>()(
 
       setSelfieWinnerSummary: (summary) => set({ selfieWinnerSummary: summary }),
 
-      openSelfieStation: (character = null) =>
+      openSelfieStation: (character = null) => {
+        if (!ENABLE_SELFIE_STATION) return;
         set({
           openDrawer: 'SELFIE_CONTEST',
           selfieInitialCharacter: character ?? null,
@@ -250,7 +256,8 @@ export const useShopStore = create<ShopStore>()(
           cameraYawOffset: 0,
           cameraZoomDelta: 0,
           idleSeconds: 0,
-        }),
+        });
+      },
 
       setShopTvState: (episodes, summary) =>
         set({
@@ -258,7 +265,8 @@ export const useShopStore = create<ShopStore>()(
           shopTvSummary: summary,
         }),
 
-      openSkitTv: (tab = 'skit') =>
+      openSkitTv: (tab = 'skit') => {
+        if (!ENABLE_SKIT_MODULE) return;
         set({
           openDrawer: 'SKIT_TV',
           skitInitialTab: tab,
@@ -266,7 +274,8 @@ export const useShopStore = create<ShopStore>()(
           cameraYawOffset: 0,
           cameraZoomDelta: 0,
           idleSeconds: 0,
-        }),
+        });
+      },
 
       setHighlightedDrop: (handle, fallbackLabel = null) =>
         set({
@@ -339,7 +348,13 @@ export const useShopStore = create<ShopStore>()(
           idleSeconds: 0,
         }),
 
-      setOpenDrawer: (drawer, rackFilter) =>
+      setOpenDrawer: (drawer, rackFilter) => {
+        if (
+          (drawer === 'SELFIE_CONTEST' && !ENABLE_SELFIE_STATION) ||
+          (drawer === 'SKIT_TV' && !ENABLE_SKIT_MODULE)
+        ) {
+          return;
+        }
         set((state) => {
           const resetToOverview = drawer === null && !state.activeDialogue;
           return {
@@ -370,7 +385,8 @@ export const useShopStore = create<ShopStore>()(
             cameraZoomDelta: resetToOverview ? 0 : state.cameraZoomDelta,
             idleSeconds: 0,
           };
-        }),
+        });
+      },
 
       setActiveRackFilter: (filter) => set({ activeRackFilter: filter, idleSeconds: 0 }),
 

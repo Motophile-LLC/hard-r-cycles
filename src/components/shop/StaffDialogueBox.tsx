@@ -5,6 +5,10 @@ import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
 import { resolveStaffReply } from '@/data/staffDialogue';
 import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
+import {
+  ENABLE_SELFIE_STATION,
+  ENABLE_SKIT_MODULE,
+} from '@/lib/featureFlags';
 import { useShopStore } from '@/store/useShopStore';
 
 export function StaffDialogueBox() {
@@ -116,19 +120,21 @@ export function StaffDialogueBox() {
               </div>
 
               <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const charId = activeDialogue.staffId;
-                    useShopStore.getState().setActiveDialogue(null);
-                    useShopStore.getState().openSelfieStation(charId);
-                  }}
-                  aria-label={`Take a selfie with ${activeDialogue.speakerName}`}
-                  className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-sky-200 px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-sky-300"
-                >
-                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Selfie</span>
-                </button>
+                {ENABLE_SELFIE_STATION ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const charId = activeDialogue.staffId;
+                      useShopStore.getState().setActiveDialogue(null);
+                      useShopStore.getState().openSelfieStation(charId);
+                    }}
+                    aria-label={`Take a selfie with ${activeDialogue.speakerName}`}
+                    className="flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-sky-200 px-2.5 py-1 text-[11px] font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-sky-300"
+                  >
+                    <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Selfie</span>
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={handleOpenRoastCard}
@@ -214,7 +220,15 @@ export function StaffDialogueBox() {
 
         {/* Quick-Tap Topics + Zero-API Local Question Box */}
         <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {activeDialogue.actionButton ? (
+          {activeDialogue.actionButton &&
+          !(
+            activeDialogue.actionButton.drawer === 'SELFIE_CONTEST' &&
+            !ENABLE_SELFIE_STATION
+          ) &&
+          !(
+            activeDialogue.actionButton.drawer === 'SKIT_TV' &&
+            !ENABLE_SKIT_MODULE
+          ) ? (
             <button
               type="button"
               onClick={() => {

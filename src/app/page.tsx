@@ -22,6 +22,11 @@ import { RoastCardModal } from '@/features/roast-card/RoastCardModal';
 import { SelfieContestModal } from '@/features/selfie-contest/SelfieContestModal';
 import { ShopTvSkitModal } from '@/features/skit-madlibs/ShopTvSkitModal';
 import { StuntLotHUD } from '@/features/stunt-lot/StuntLotHUD';
+import {
+  ENABLE_AGE_GATE,
+  ENABLE_SELFIE_STATION,
+  ENABLE_SKIT_MODULE,
+} from '@/lib/featureFlags';
 
 export default function HomePage() {
   return (
@@ -35,11 +40,11 @@ export default function HomePage() {
       <ServiceCounterModal />
       <FlatRateMasterModal />
       <ShopWallAtlasModal />
-      <SelfieContestModal />
-      <ShopTvSkitModal />
+      {ENABLE_SELFIE_STATION ? <SelfieContestModal /> : null}
+      {ENABLE_SKIT_MODULE ? <ShopTvSkitModal /> : null}
       <AccountModal />
       <RoastCardModal />
-      <FrontDoorGateModal />
+      {ENABLE_AGE_GATE ? <FrontDoorGateModal /> : null}
       <Suspense fallback={null}>
         <ShopDeepLinkRouter />
       </Suspense>

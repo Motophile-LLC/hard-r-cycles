@@ -5,6 +5,7 @@ import { Suspense, useEffect, useMemo, useState } from 'react';
 import { ModelErrorBoundary } from '@/components/canvas/ModelErrorBoundary';
 import { SafeHtml as Html } from '@/components/canvas/SafeHtml';
 import { trackShopEvent } from '@/lib/analytics';
+import { ENABLE_SKIT_MODULE } from '@/lib/featureFlags';
 import { useShopStore } from '@/store/useShopStore';
 import { applyHardRCelMaterial } from '@/utils/celShader';
 
@@ -96,4 +97,6 @@ export function ShopTvProp3D({
   );
 }
 
-useGLTF.preload(SHOP_TV_GLB);
+if (ENABLE_SKIT_MODULE) {
+  useGLTF.preload(SHOP_TV_GLB);
+}
