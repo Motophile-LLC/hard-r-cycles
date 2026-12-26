@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { FALLBACK_CATALOG } from '@/data/fallbackCatalog';
+import { parsePrintfulVariants } from '@/lib/printfulVariants';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { ShopProduct } from '@/types/shop';
 
@@ -18,7 +19,7 @@ export async function GET() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, handle, title, collection, rack_slot, department, checkout_mode, external_url, price_min, price_max, colors, sizes, tags, fit_notes, image_url, active, sort_order',
+        'id, handle, title, collection, rack_slot, department, checkout_mode, external_url, price_min, price_max, colors, sizes, tags, fit_notes, image_url, active, sort_order, printful_sync_product_id, printful_variants',
       )
       .eq('active', true)
       .order('sort_order', { ascending: true });
@@ -42,6 +43,11 @@ export async function GET() {
         typeof row.image_url === 'string' && row.image_url.trim().length > 0
           ? row.image_url
           : DEFAULT_PRODUCT_IMAGE,
+      printful_sync_product_id:
+        typeof row.printful_sync_product_id === 'number'
+          ? row.printful_sync_product_id
+          : null,
+      printful_variants: parsePrintfulVariants(row.printful_variants),
     }));
 
     return NextResponse.json({

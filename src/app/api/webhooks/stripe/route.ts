@@ -8,6 +8,12 @@ import {
   dispatchFulfillment,
   type FulfillableItem,
 } from '@/lib/fulfillment';
+import {
+  PrintfulApiError,
+  confirmPrintfulOrder,
+  getPrintfulConfirmMode,
+  isPrintfulConfigured,
+} from '@/lib/printful';
 import type { CheckoutMode } from '@/types/shop';
 
 export async function POST(req: NextRequest) {
@@ -55,6 +61,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ received: true, skipped: 'unpaid' });
     }
 
+    // Ignore Checkout Sessions created by other apps sharing this Stripe account
+    const isHardRSession =
+      eventSession.metadata?.app === 'hardrcycles' ||
+      Boolean(eventSession.metadata?.fulfillment_mode);
+    if (!isHardRSession) {
+      return NextResponse.json({ received: true, skipped: 'other_app_session' });
+    }
+
     // Idempotency guard: avoid duplicating orders or Printful drafts on Stripe retries
     const { data: existingOrder } = await adminDb
       .from('orders')
@@ -67,8 +81,16 @@ export async function POST(req: NextRequest) {
     }
 
     const fullSession = await stripe.checkout.sessions.retrieve(eventSession.id, {
-      expand: ['line_items.data.price.product'],
+      expand: ['line_items.data.price.product', 'shipping_cost.shipping_rate'],
     });
+
+    const shippingRateObj =
+      fullSession.shipping_cost?.shipping_rate &&
+      typeof fullSession.shipping_cost.shipping_rate !== 'string'
+        ? fullSession.shipping_cost.shipping_rate
+        : null;
+    const chosenPrintfulShippingId =
+      shippingRateObj?.metadata?.printful_shipping_id?.trim() || null;
 
     const items: FulfillableItem[] = [];
     for (const line of fullSession.line_items?.data ?? []) {
@@ -83,6 +105,9 @@ export async function POST(req: NextRequest) {
         meta.checkout_mode === 'stripe_pod' || meta.checkout_mode === 'shopify_link'
           ? meta.checkout_mode
           : 'stripe_diy';
+      const rawVariantId = Number(meta.printful_sync_variant_id);
+      const printfulSyncVariantId =
+        Number.isInteger(rawVariantId) && rawVariantId > 0 ? rawVariantId : null;
 
       items.push({
         handle: meta.handle || productObj?.id || 'custom-item',
@@ -92,6 +117,8 @@ export async function POST(req: NextRequest) {
         color: meta.color || 'Standard',
         unitPriceCents: unitCents,
         checkoutMode: mode,
+        printfulSyncVariantId,
+        printfulShippingId: mode === 'stripe_pod' ? chosenPrintfulShippingId : null,
       });
     }
 
@@ -107,11 +134,16 @@ export async function POST(req: NextRequest) {
     const total = Number(((fullSession.amount_total ?? 0) / 100).toFixed(2));
 
     const userIdMeta = fullSession.metadata?.user_id?.trim() || null;
+    const paymentIntentId =
+      typeof fullSession.payment_intent === 'string'
+        ? fullSession.payment_intent
+        : fullSession.payment_intent?.id ?? null;
 
     const { data: insertedOrder, error: insertError } = await adminDb
       .from('orders')
       .insert({
         stripe_session_id: fullSession.id,
+        stripe_payment_intent_id: paymentIntentId,
         user_id: userIdMeta,
         customer_email: customerEmail,
         shipping_name: shippingDetails?.name ?? fullSession.customer_details?.name ?? null,
@@ -180,14 +212,19 @@ export async function POST(req: NextRequest) {
       customerEmail,
       shipping: shippingDetails,
       items,
+      printfulShippingId: chosenPrintfulShippingId,
     });
 
-    if (dispatchResult.initialStatus !== 'paid') {
-      await adminDb
-        .from('orders')
-        .update({ status: dispatchResult.initialStatus })
-        .eq('id', insertedOrder.id);
-    }
+    await adminDb
+      .from('orders')
+      .update({
+        status: dispatchResult.initialStatus,
+        printful_order_id: dispatchResult.printfulOrderId,
+        printful_status: dispatchResult.printfulStatus,
+        printful_note: dispatchResult.podNote,
+        printful_confirmed_at: dispatchResult.confirmedAt,
+      })
+      .eq('id', insertedOrder.id);
 
     const rewardClaimId = fullSession.metadata?.reward_claim_id?.trim();
     const promoCode = fullSession.metadata?.promo_code?.trim().toUpperCase();
@@ -215,7 +252,134 @@ export async function POST(req: NextRequest) {
       received: true,
       orderId: insertedOrder.id,
       fulfillmentMode,
+      printfulOrderId: dispatchResult.printfulOrderId,
+      printfulStatus: dispatchResult.printfulStatus,
       podNote: dispatchResult.podNote,
+    });
+  } else if (event.type === 'payout.paid') {
+    const payout = event.data.object as Stripe.Payout;
+    const paymentIntentIds = new Set<string>();
+
+    try {
+      let startingAfter: string | undefined;
+      for (let page = 0; page < 10; page += 1) {
+        const txList = await stripe.balanceTransactions.list({
+          payout: payout.id,
+          type: 'charge',
+          limit: 100,
+          expand: ['data.source'],
+          ...(startingAfter ? { starting_after: startingAfter } : {}),
+        });
+
+        for (const txn of txList.data) {
+          if (
+            txn.source &&
+            typeof txn.source === 'object' &&
+            'object' in txn.source &&
+            txn.source.object === 'charge'
+          ) {
+            const charge = txn.source as Stripe.Charge;
+            const piId =
+              typeof charge.payment_intent === 'string'
+                ? charge.payment_intent
+                : charge.payment_intent?.id ?? null;
+            if (piId) {
+              paymentIntentIds.add(piId);
+            }
+          }
+        }
+
+        if (!txList.has_more || txList.data.length === 0) break;
+        startingAfter = txList.data[txList.data.length - 1]?.id;
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : 'Unable to list payout transactions.';
+      console.warn('[webhook/stripe] payout.paid lookup skipped:', payout.id, reason);
+      return NextResponse.json({
+        received: true,
+        payoutId: payout.id,
+        payoutSkipped: true,
+        reason,
+      });
+    }
+
+    const piArray = Array.from(paymentIntentIds);
+    if (piArray.length === 0) {
+      return NextResponse.json({
+        received: true,
+        payoutId: payout.id,
+        matchedOrders: 0,
+        confirmedCount: 0,
+      });
+    }
+
+    const { data: matchedOrders, error: lookupError } = await adminDb
+      .from('orders')
+      .select('id, status, printful_order_id, printful_status, stripe_payout_id')
+      .in('stripe_payment_intent_id', piArray);
+
+    if (lookupError) {
+      console.error('[webhook/stripe] payout.paid order query failed:', lookupError);
+      return NextResponse.json({ error: lookupError.message }, { status: 500 });
+    }
+
+    const ordersToProcess = matchedOrders ?? [];
+    const confirmMode = getPrintfulConfirmMode();
+    const printfulReady = isPrintfulConfigured();
+    let confirmedCount = 0;
+
+    for (const order of ordersToProcess) {
+      const canAutoConfirm =
+        confirmMode === 'on_payout' &&
+        printfulReady &&
+        order.printful_order_id !== null &&
+        order.printful_order_id !== undefined &&
+        order.printful_status === 'draft' &&
+        order.status === 'paid';
+
+      if (canAutoConfirm) {
+        try {
+          const confirmRes = await confirmPrintfulOrder(Number(order.printful_order_id));
+          await adminDb
+            .from('orders')
+            .update({
+              status: 'fulfilling',
+              printful_status: confirmRes.status || 'pending',
+              printful_confirmed_at: new Date().toISOString(),
+              printful_note: `Auto-confirmed in Printful after Stripe payout ${payout.id} settled.`,
+              stripe_payout_id: payout.id,
+            })
+            .eq('id', order.id);
+          confirmedCount += 1;
+        } catch (err) {
+          const msg =
+            err instanceof PrintfulApiError
+              ? `HTTP ${err.status}: ${err.message}`
+              : err instanceof Error
+                ? err.message
+                : 'Unknown Printful error';
+          console.warn('[webhook/stripe] payout.paid Printful confirm failed:', order.id, msg);
+          await adminDb
+            .from('orders')
+            .update({
+              stripe_payout_id: payout.id,
+              printful_note: `Stripe payout settled (${payout.id}), but Printful auto-confirm failed: ${msg}`,
+            })
+            .eq('id', order.id);
+        }
+      } else if (!order.stripe_payout_id) {
+        await adminDb
+          .from('orders')
+          .update({ stripe_payout_id: payout.id })
+          .eq('id', order.id);
+      }
+    }
+
+    return NextResponse.json({
+      received: true,
+      payoutId: payout.id,
+      matchedOrders: ordersToProcess.length,
+      confirmedCount,
     });
   }
 

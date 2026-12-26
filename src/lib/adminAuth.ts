@@ -1,6 +1,8 @@
 import type { NextRequest } from 'next/server';
+import { getPrintfulConfirmMode } from '@/lib/printful';
 import { getSupabaseClient } from '@/lib/supabaseClient';
 import { getSupabaseAdminClient, getSupabaseSecretKey } from '@/lib/supabaseAdmin';
+import type { PrintfulConfirmMode } from '@/types/shop';
 
 export interface AdminSetupStatus {
   supabaseUrlConfigured: boolean;
@@ -10,6 +12,9 @@ export interface AdminSetupStatus {
   stripeSecretConfigured: boolean;
   stripeWebhookConfigured: boolean;
   printfulConfigured: boolean;
+  printfulConfirmMode: PrintfulConfirmMode;
+  printfulWebhookConfigured: boolean;
+  printfulStoreIdConfigured: boolean;
   adminWritesReady: boolean;
   stripeCheckoutReady: boolean;
 }
@@ -46,6 +51,9 @@ export function getAdminSetupStatus(): AdminSetupStatus {
   const stripeSecretConfigured = Boolean(process.env.STRIPE_SECRET_KEY?.trim());
   const stripeWebhookConfigured = Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim());
   const printfulConfigured = Boolean(process.env.PRINTFUL_API_TOKEN?.trim());
+  const printfulConfirmMode = getPrintfulConfirmMode();
+  const printfulWebhookConfigured = Boolean(process.env.PRINTFUL_WEBHOOK_SECRET?.trim());
+  const printfulStoreIdConfigured = Boolean(process.env.PRINTFUL_STORE_ID?.trim());
 
   return {
     supabaseUrlConfigured,
@@ -55,6 +63,9 @@ export function getAdminSetupStatus(): AdminSetupStatus {
     stripeSecretConfigured,
     stripeWebhookConfigured,
     printfulConfigured,
+    printfulConfirmMode,
+    printfulWebhookConfigured,
+    printfulStoreIdConfigured,
     adminWritesReady:
       supabaseUrlConfigured && supabaseSecretConfigured && adminAllowlistConfigured,
     stripeCheckoutReady: stripeSecretConfigured && supabaseSecretConfigured,

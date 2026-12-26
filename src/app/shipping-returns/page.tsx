@@ -27,18 +27,18 @@ export default function ShippingReturnsPage() {
         </h2>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <strong>Shipping Rate:</strong> Flat{' '}
-            <strong>$9.95 USD</strong> Garage Ground shipping on orders under{' '}
-            <strong>$125.00</strong>, or <strong>FREE shipping</strong> automatically at
-            checkout on qualifying orders of <strong>$125.00+</strong>.
+            <strong>Made-to-Order Gear (Printful POD):</strong> Live carrier shipping
+            rates are calculated directly from Printful at checkout based on your exact
+            items and delivery destination (Standard &amp; Express options available).
+            Production typically takes 3–7 business days plus carrier transit.
           </li>
           <li>
-            <strong>Shop-Stocked Gear (DIY):</strong> Ships directly from the Hard R
-            Cycles bench within 2–4 business days with tracking uploaded once dispatched.
-          </li>
-          <li>
-            <strong>Made-to-Order Gear (POD):</strong> Printed to order (typically 3–7
-            business days production plus carrier transit).
+            <strong>Shop-Stocked Gear (DIY):</strong> Flat{' '}
+            <strong>$9.95 USD</strong> Garage Ground shipping on shop-stocked orders
+            under <strong>$125.00</strong>, or <strong>FREE shipping</strong>{' '}
+            automatically on qualifying <strong>$125.00+</strong> DIY orders. Ships
+            directly from the Hard R Cycles bench within 2–4 business days with tracking
+            uploaded once dispatched.
           </li>
         </ul>
       </section>

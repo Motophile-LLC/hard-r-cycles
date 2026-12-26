@@ -2,6 +2,7 @@
 
 import {
   Bike,
+  ExternalLink,
   Gift,
   LogOut,
   Package,
@@ -24,6 +25,7 @@ import { getSupabaseBrowserAuthClient } from '@/lib/supabaseClient';
 import type {
   CheckoutMode,
   CustomerMemoryRecord,
+  PrintfulConfirmMode,
   RackSlot,
   ShopDepartment,
   ShopProduct,
@@ -36,6 +38,10 @@ interface AdminStatusPayload {
   isSuperAdmin?: boolean;
   adminEmail?: string;
   authError?: string;
+  printfulConfigured?: boolean;
+  printfulConfirmMode?: PrintfulConfirmMode;
+  printfulWebhookConfigured?: boolean;
+  printfulStoreIdConfigured?: boolean;
 }
 
 interface AdminUserRow extends UserProfile {
@@ -52,6 +58,12 @@ interface AdminUserRow extends UserProfile {
 interface AdminOrderRow {
   id: string;
   stripe_session_id: string;
+  stripe_payment_intent_id?: string | null;
+  stripe_payout_id?: string | null;
+  printful_order_id?: number | null;
+  printful_status?: string | null;
+  printful_note?: string | null;
+  printful_confirmed_at?: string | null;
   customer_email: string;
   shipping_name: string | null;
   shipping_address: {
@@ -75,6 +87,8 @@ interface AdminOrderRow {
   fulfillment_mode: 'diy' | 'pod' | 'hybrid';
   status: 'paid' | 'fulfilling' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
   tracking_number: string | null;
+  tracking_url?: string | null;
+  tracking_carrier?: string | null;
   created_at: string;
 }
 
@@ -135,6 +149,9 @@ export function AdminDashboardClient() {
   const [newImageUrl, setNewImageUrl] = useState('/brand/hard-r-cycles-logo.png');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [creatingProduct, setCreatingProduct] = useState(false);
+  const [defaultSyncRack, setDefaultSyncRack] = useState<RackSlot>('hard_r_originals');
+  const [syncingPrintful, setSyncingPrintful] = useState(false);
+  const [orderPrintfulBusy, setOrderPrintfulBusy] = useState<string | null>(null);
 
   const refreshStatus = useCallback(async (token?: string) => {
     try {
@@ -444,6 +461,106 @@ export function AdminDashboardClient() {
     if (res.ok) {
       setActionNotice(`Removed "${prod.title}".`);
       await loadWorkspaceData(accessToken);
+    }
+  };
+
+  const handleSyncPrintfulProducts = async () => {
+    if (!accessToken || syncingPrintful) return;
+    setSyncingPrintful(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const res = await fetch('/api/admin/printful/sync', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ defaultRackSlot: defaultSyncRack }),
+      });
+      const json = (await res.json()) as {
+        syncedCount?: number;
+        createdCount?: number;
+        updatedCount?: number;
+        skippedCount?: number;
+        warnings?: string[];
+        error?: string;
+      };
+      if (!res.ok) {
+        setActionError(json.error ?? 'Printful sync failed.');
+        return;
+      }
+      const warningText =
+        Array.isArray(json.warnings) && json.warnings.length > 0
+          ? ` (${json.warnings.length} note(s): ${json.warnings[0]})`
+          : '';
+      setActionNotice(
+        `Synced ${json.syncedCount ?? 0} product(s): ${json.createdCount ?? 0} created, ${json.updatedCount ?? 0} updated, ${json.skippedCount ?? 0} skipped.${warningText}`,
+      );
+      await loadWorkspaceData(accessToken);
+    } catch {
+      setActionError('Network error syncing products from Printful.');
+    } finally {
+      setSyncingPrintful(false);
+    }
+  };
+
+  const handleUpdateProductRack = async (prod: ShopProduct, nextRackSlot: RackSlot) => {
+    if (!accessToken) return;
+    setActionError(null);
+    setActionNotice(null);
+    const res = await fetch('/api/admin/products', {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ id: prod.id, rack_slot: nextRackSlot }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setActionError(json.error ?? 'Unable to update rack slot.');
+      return;
+    }
+    setActionNotice(`Moved "${prod.title}" to ${nextRackSlot}.`);
+    await loadWorkspaceData(accessToken);
+  };
+
+  const handleOrderPrintfulAction = async (
+    orderId: string,
+    action: 'create_draft' | 'confirm',
+  ) => {
+    if (!accessToken || orderPrintfulBusy) return;
+    if (action === 'confirm') {
+      const ok = window.confirm(
+        'Confirm this draft in Printful? This will charge your Printful billing method and start printing/shipping immediately.',
+      );
+      if (!ok) return;
+    }
+
+    setOrderPrintfulBusy(orderId);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const res = await fetch('/api/admin/orders/printful', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ orderId, action }),
+      });
+      const json = (await res.json()) as { note?: string; error?: string };
+      if (!res.ok) {
+        setActionError(json.error ?? 'Printful order action failed.');
+        return;
+      }
+      setActionNotice(json.note ?? 'Printful order updated.');
+      await loadWorkspaceData(accessToken);
+    } catch {
+      setActionError('Network error communicating with Printful order endpoint.');
+    } finally {
+      setOrderPrintfulBusy(null);
     }
   };
 
@@ -839,6 +956,81 @@ export function AdminDashboardClient() {
           {/* TAB 2: PRODUCTS CRUD + UPLOAD */}
           {activeTab === 'products' ? (
             <div className="space-y-5">
+              {/* Printful POD Sync Panel */}
+              <div className="space-y-3 rounded-2xl border-3 border-black bg-purple-50 p-4 shadow-[4px_4px_0px_#000]">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-black uppercase text-black">
+                      Printful POD Store Sync
+                    </h3>
+                    <p className="mt-0.5 text-xs font-bold text-zinc-700">
+                      Imports products, mockup images, colors, sizes, and exact{' '}
+                      <code className="rounded bg-white px-1">sync_variant_id</code> pricing from your Printful Manual / API Store.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[10px] font-black uppercase">
+                    <span
+                      className={`rounded border border-black px-2 py-0.5 ${
+                        status?.printfulConfigured
+                          ? 'bg-emerald-300 text-black'
+                          : 'bg-red-200 text-red-950'
+                      }`}
+                    >
+                      API Token: {status?.printfulConfigured ? 'Connected' : 'Not Set'}
+                    </span>
+                    <span className="rounded border border-black bg-amber-200 px-2 py-0.5 text-black">
+                      Mode: {status?.printfulConfirmMode ?? 'draft'}
+                    </span>
+                    <span
+                      className={`rounded border border-black px-2 py-0.5 ${
+                        status?.printfulWebhookConfigured
+                          ? 'bg-emerald-200 text-black'
+                          : 'bg-zinc-200 text-zinc-700'
+                      }`}
+                    >
+                      Webhook: {status?.printfulWebhookConfigured ? 'Ready' : 'Not Set'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    htmlFor="printful-default-rack"
+                    className="text-xs font-black uppercase text-zinc-700"
+                  >
+                    Default Rack for New Imports:
+                  </label>
+                  <select
+                    id="printful-default-rack"
+                    value={defaultSyncRack}
+                    onChange={(e) => setDefaultSyncRack(e.target.value as RackSlot)}
+                    className="min-h-12 rounded-xl border-2 border-black bg-white px-3 text-sm font-bold"
+                  >
+                    <option value="hard_r_originals">Hard R Originals</option>
+                    <option value="hats_beanies">Hats &amp; Beanies</option>
+                    <option value="episode_drops">Episode Drops</option>
+                    <option value="vip_secret_stash">VIP Secret Stash</option>
+                    <option value="rack_1_humor">Rack 1: Humor</option>
+                    <option value="rack_2_definition">Rack 2: Definition</option>
+                    <option value="wall_braap">Wall: Braap</option>
+                    <option value="parts_shelf">Parts Shelf</option>
+                    <option value="motophile_partner">Motophile Partner Rack</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!status?.printfulConfigured || syncingPrintful}
+                    onClick={() => void handleSyncPrintfulProducts()}
+                    className="flex min-h-12 cursor-pointer items-center gap-1.5 rounded-xl border-3 border-black bg-purple-400 px-4 text-xs font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-purple-300 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-4 w-4 ${syncingPrintful ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    {syncingPrintful ? 'Syncing Printful...' : 'Sync from Printful'}
+                  </button>
+                </div>
+              </div>
+
               <form
                 onSubmit={handleCreateProduct}
                 className="rounded-2xl border-3 border-black bg-white p-4 shadow-[4px_4px_0px_#000]"
@@ -961,6 +1153,7 @@ export function AdminDashboardClient() {
                         className="min-h-12 w-full rounded-xl border-2 border-black bg-white px-3 text-base font-bold"
                       >
                         <option value="hard_r_originals">Hard R Originals</option>
+                        <option value="hats_beanies">Hats &amp; Beanies</option>
                         <option value="episode_drops">Episode Drops</option>
                         <option value="vip_secret_stash">VIP Secret Stash</option>
                         <option value="motophile_partner">Motophile Partner Rack</option>
@@ -1097,13 +1290,40 @@ export function AdminDashboardClient() {
                     key={prod.id}
                     className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-black bg-white px-3.5 py-2.5 text-xs"
                   >
-                    <div>
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="font-black text-black">{prod.title}</span>
-                      <span className="ml-2 rounded border border-black bg-amber-100 px-1.5 py-0.5 text-[10px] font-black">
+                      <span className="rounded border border-black bg-amber-100 px-1.5 py-0.5 text-[10px] font-black">
                         {prod.checkout_mode} • ${Number(prod.price_min).toFixed(2)}
                       </span>
+                      {prod.printful_sync_product_id ? (
+                        <span className="rounded border border-black bg-purple-200 px-1.5 py-0.5 text-[10px] font-black text-black">
+                          Printful #{prod.printful_sync_product_id} •{' '}
+                          {Array.isArray(prod.printful_variants)
+                            ? prod.printful_variants.length
+                            : 0}{' '}
+                          variants
+                        </span>
+                      ) : null}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label={`Rack slot for ${prod.title}`}
+                        value={prod.rack_slot}
+                        onChange={(e) =>
+                          void handleUpdateProductRack(prod, e.target.value as RackSlot)
+                        }
+                        className="min-h-12 rounded-xl border-2 border-black bg-amber-50 px-2.5 text-[11px] font-black"
+                      >
+                        <option value="hard_r_originals">Hard R Originals</option>
+                        <option value="hats_beanies">Hats &amp; Beanies</option>
+                        <option value="episode_drops">Episode Drops</option>
+                        <option value="vip_secret_stash">VIP Secret Stash</option>
+                        <option value="motophile_partner">Motophile Partner Rack</option>
+                        <option value="rack_1_humor">Rack 1: Humor</option>
+                        <option value="rack_2_definition">Rack 2: Definition</option>
+                        <option value="wall_braap">Wall: Braap</option>
+                        <option value="parts_shelf">Parts Shelf</option>
+                      </select>
                       <button
                         type="button"
                         onClick={() => handleToggleProductActive(prod)}
@@ -1170,6 +1390,96 @@ export function AdminDashboardClient() {
                         </li>
                       ))}
                     </ul>
+
+                    {ord.fulfillment_mode === 'pod' || ord.fulfillment_mode === 'hybrid' ? (
+                      <div className="space-y-2 rounded-xl border-2 border-black bg-purple-50 p-3 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`rounded border border-black px-2 py-0.5 text-[10px] font-black uppercase ${
+                                ord.printful_status === 'failed'
+                                  ? 'bg-red-300 text-red-950'
+                                  : ord.printful_status === 'fulfilled'
+                                    ? 'bg-emerald-300 text-black'
+                                    : ord.printful_status === 'draft'
+                                      ? 'bg-amber-300 text-black'
+                                      : ord.printful_order_id
+                                        ? 'bg-purple-200 text-black'
+                                        : 'bg-zinc-200 text-zinc-700'
+                              }`}
+                            >
+                              {ord.printful_order_id
+                                ? `Printful #${ord.printful_order_id} • ${ord.printful_status || 'linked'}`
+                                : `Not sent to Printful yet${ord.printful_status ? ` • ${ord.printful_status}` : ''}`}
+                            </span>
+
+                            {ord.stripe_payout_id ? (
+                              <span className="rounded border border-black bg-emerald-300 px-2 py-0.5 text-[10px] font-black uppercase text-black">
+                                Stripe Payout Settled ✓
+                              </span>
+                            ) : ord.printful_status === 'draft' ? (
+                              <span className="rounded border border-black bg-amber-200 px-2 py-0.5 text-[10px] font-black uppercase text-black">
+                                Awaiting Stripe Bank Payout
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            {!ord.printful_order_id ? (
+                              <button
+                                type="button"
+                                disabled={
+                                  !status?.printfulConfigured || orderPrintfulBusy === ord.id
+                                }
+                                onClick={() =>
+                                  void handleOrderPrintfulAction(ord.id, 'create_draft')
+                                }
+                                className="min-h-12 cursor-pointer rounded-xl border-2 border-black bg-amber-300 px-3 text-[11px] font-black uppercase text-black hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {orderPrintfulBusy === ord.id
+                                  ? 'Working...'
+                                  : 'Create Printful Draft ($0)'}
+                              </button>
+                            ) : null}
+
+                            {ord.printful_order_id && ord.printful_status === 'draft' ? (
+                              <button
+                                type="button"
+                                disabled={
+                                  !status?.printfulConfigured || orderPrintfulBusy === ord.id
+                                }
+                                onClick={() =>
+                                  void handleOrderPrintfulAction(ord.id, 'confirm')
+                                }
+                                className="min-h-12 cursor-pointer rounded-xl border-2 border-black bg-emerald-400 px-3 text-[11px] font-black uppercase text-black hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                {orderPrintfulBusy === ord.id
+                                  ? 'Confirming...'
+                                  : 'Confirm & Print in Printful'}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {ord.printful_note ? (
+                          <p className="text-[11px] font-bold text-zinc-700">
+                            {ord.printful_note}
+                          </p>
+                        ) : null}
+
+                        {ord.tracking_url ? (
+                          <a
+                            href={ord.tracking_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-black bg-white px-2.5 py-1 text-[10px] font-black uppercase text-black hover:bg-amber-200"
+                          >
+                            Track via {ord.tracking_carrier || 'Carrier'}
+                            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                          </a>
+                        ) : null}
+                      </div>
+                    ) : null}
 
                     <div className="flex flex-wrap items-center gap-2">
                       <select

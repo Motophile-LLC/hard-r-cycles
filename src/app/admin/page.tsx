@@ -21,7 +21,7 @@ async function loadAdminProducts(): Promise<{
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id, handle, title, collection, rack_slot, department, checkout_mode, external_url, price_min, price_max, colors, sizes, tags, fit_notes, image_url, active, sort_order',
+        'id, handle, title, collection, rack_slot, department, checkout_mode, external_url, price_min, price_max, colors, sizes, tags, fit_notes, image_url, active, sort_order, printful_sync_product_id',
       )
       .order('sort_order', { ascending: true });
 
@@ -154,6 +154,10 @@ export default async function AdminCatalogPage() {
                       >
                         Shopify <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
+                    ) : item.checkout_mode === 'stripe_pod' && item.printful_sync_product_id ? (
+                      <span className="inline-flex items-center rounded-lg border-2 border-black bg-purple-200 px-2 py-0.5 text-[10px] font-black uppercase text-black">
+                        Printful
+                      </span>
                     ) : (
                       <span className="text-zinc-400">Internal</span>
                     )}

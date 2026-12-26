@@ -18,6 +18,7 @@ const VALID_RACK_FILTERS: readonly RackFilter[] = [
   'rack_2_definition',
   'wall_braap',
   'hard_r_originals',
+  'hats_beanies',
   'motophile_partner',
   'episode_drops',
   'vip_secret_stash',
@@ -173,6 +174,11 @@ export function ShopDeepLinkRouter() {
         case 'merch':
         case 'racks':
           store.setOpenDrawer('APPAREL', validRack ?? 'ALL');
+          break;
+        case 'hats':
+        case 'beanies':
+        case 'headwear':
+          store.setOpenDrawer('APPAREL', 'hats_beanies');
           break;
         case 'parts':
         case 'originals':

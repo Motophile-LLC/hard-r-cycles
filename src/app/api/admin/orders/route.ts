@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await adminDb
     .from('orders')
     .select(
-      'id, stripe_session_id, customer_email, shipping_name, shipping_address, items, subtotal, shipping_cost, total, currency, fulfillment_mode, status, tracking_number, created_at',
+      'id, stripe_session_id, stripe_payment_intent_id, stripe_payout_id, printful_order_id, printful_status, printful_note, printful_confirmed_at, customer_email, shipping_name, shipping_address, items, subtotal, shipping_cost, total, currency, fulfillment_mode, status, tracking_number, tracking_url, tracking_carrier, created_at',
     )
     .order('created_at', { ascending: false })
     .limit(100);

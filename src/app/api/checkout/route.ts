@@ -1,22 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { FALLBACK_CATALOG } from '@/data/fallbackCatalog';
 import { getAuthenticatedUser } from '@/lib/adminAuth';
 import { getSupabaseAdminClient } from '@/lib/supabaseAdmin';
-import { getSupabaseClient } from '@/lib/supabaseClient';
 import {
   getShippingPolicy,
   getStripeClient,
   resolveSiteOrigin,
 } from '@/lib/stripeServer';
-import { determineFulfillmentMode } from '@/lib/fulfillment';
-import type { CheckoutMode, ShopProduct } from '@/types/shop';
-
-interface CheckoutItemInput {
-  handle: string;
-  quantity: number;
-  size?: string;
-  color?: string;
-}
+import {
+  orderShippingOptions,
+  quoteCartShipping,
+  truncateStripeDisplayName,
+  type ShippingDestinationInput,
+} from '@/lib/shippingQuotes';
 
 function resolveAbsoluteImageUrl(origin: string, imageUrl: string | undefined): string[] {
   if (!imageUrl) return [];
@@ -37,116 +32,38 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON request body.' }, { status: 400 });
   }
 
-  const rawItems = Array.isArray((body as { items?: unknown }).items)
-    ? ((body as { items: unknown[] }).items as CheckoutItemInput[])
-    : [];
+  const bodyObj = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
   const rawPromoCode =
-    typeof (body as { promoCode?: unknown }).promoCode === 'string'
-      ? (body as { promoCode: string }).promoCode.trim().toUpperCase()
+    typeof bodyObj.promoCode === 'string'
+      ? bodyObj.promoCode.trim().toUpperCase()
+      : '';
+  const shippingDestination =
+    bodyObj.shippingDestination && typeof bodyObj.shippingDestination === 'object'
+      ? (bodyObj.shippingDestination as ShippingDestinationInput)
+      : null;
+  const selectedShippingId =
+    typeof bodyObj.selectedShippingId === 'string'
+      ? bodyObj.selectedShippingId.trim()
       : '';
 
-  if (rawItems.length === 0 || rawItems.length > 20) {
+  const quote = await quoteCartShipping({
+    items: bodyObj.items,
+    destination: shippingDestination,
+  });
+
+  if (!quote.ok) {
+    return NextResponse.json({ error: quote.error }, { status: quote.status });
+  }
+
+  if (quote.source === 'destination_required') {
     return NextResponse.json(
-      { error: 'Cart must contain between 1 and 20 line items.' },
+      {
+        error:
+          'Enter your shipping State/Province and ZIP/Postal Code in your bag first to calculate live Printful shipping rates.',
+        requiresDestination: true,
+      },
       { status: 400 },
     );
-  }
-
-  const normalizedItems = rawItems
-    .map((item) => ({
-      handle: typeof item.handle === 'string' ? item.handle.trim() : '',
-      quantity: Math.floor(Number(item.quantity)),
-      size: typeof item.size === 'string' && item.size.trim() ? item.size.trim() : 'One Size',
-      color:
-        typeof item.color === 'string' && item.color.trim() ? item.color.trim() : 'Standard',
-    }))
-    .filter(
-      (item) =>
-        item.handle.length > 0 &&
-        Number.isFinite(item.quantity) &&
-        item.quantity >= 1 &&
-        item.quantity <= 20,
-    );
-
-  if (normalizedItems.length !== rawItems.length) {
-    return NextResponse.json(
-      { error: 'Each cart item requires a valid product handle and quantity (1-20).' },
-      { status: 400 },
-    );
-  }
-
-  const handles = Array.from(new Set(normalizedItems.map((i) => i.handle)));
-  const productMap = new Map<string, ShopProduct>();
-
-  const db = getSupabaseAdminClient() ?? getSupabaseClient();
-  if (db) {
-    const { data, error } = await db
-      .from('products')
-      .select(
-        'id, handle, title, collection, rack_slot, department, checkout_mode, external_url, price_min, price_max, colors, sizes, tags, fit_notes, image_url, active, sort_order',
-      )
-      .in('handle', handles)
-      .eq('active', true);
-
-    if (!error && Array.isArray(data)) {
-      for (const row of data) {
-        productMap.set(row.handle, {
-          ...row,
-          price_min: Number(row.price_min),
-          price_max: Number(row.price_max),
-          colors: Array.isArray(row.colors) ? row.colors : [],
-          sizes: Array.isArray(row.sizes) ? row.sizes : [],
-          tags: Array.isArray(row.tags) ? row.tags : [],
-        });
-      }
-    }
-  }
-
-  // Fallback for local/offline mode only when handle isn't returned from DB
-  for (const fallback of FALLBACK_CATALOG) {
-    if (fallback.active && handles.includes(fallback.handle) && !productMap.has(fallback.handle)) {
-      productMap.set(fallback.handle, fallback);
-    }
-  }
-
-  const resolvedLineSpecs: Array<{
-    product: ShopProduct;
-    quantity: number;
-    size: string;
-    color: string;
-    unitPriceCents: number;
-  }> = [];
-
-  for (const item of normalizedItems) {
-    const product = productMap.get(item.handle);
-    if (!product) {
-      return NextResponse.json(
-        { error: `Product "${item.handle}" is unavailable or no longer active.` },
-        { status: 400 },
-      );
-    }
-    if (product.checkout_mode === 'shopify_link') {
-      return NextResponse.json(
-        {
-          error: `"${product.title}" is fulfilled through MotophileUSA.com. Use the Shop on MotophileUSA button instead.`,
-        },
-        { status: 400 },
-      );
-    }
-    const unitPriceCents = Math.round(Number(product.price_min) * 100);
-    if (!Number.isFinite(unitPriceCents) || unitPriceCents < 50) {
-      return NextResponse.json(
-        { error: `Invalid server price configured for "${product.title}".` },
-        { status: 400 },
-      );
-    }
-    resolvedLineSpecs.push({
-      product,
-      quantity: item.quantity,
-      size: item.size,
-      color: item.color,
-      unitPriceCents,
-    });
   }
 
   const stripe = getStripeClient();
@@ -162,15 +79,11 @@ export async function POST(req: NextRequest) {
   }
 
   const origin = resolveSiteOrigin(req);
-  const { flatRateCents, freeThresholdCents, automaticTax } = getShippingPolicy();
-  const subtotalCents = resolvedLineSpecs.reduce(
-    (sum, line) => sum + line.unitPriceCents * line.quantity,
-    0,
-  );
-  const qualifiesFreeShipping = subtotalCents >= freeThresholdCents;
-  const fulfillmentMode = determineFulfillmentMode(
-    resolvedLineSpecs.map((l) => l.product.checkout_mode as CheckoutMode),
-  );
+  const { automaticTax } = getShippingPolicy();
+  const { resolvedLineSpecs, fulfillmentMode } = quote;
+  const orderedShippingOptions = orderShippingOptions(quote.options, selectedShippingId);
+  const allowedCountries: ('US' | 'CA')[] =
+    quote.source === 'printful_live' ? [quote.destination.country] : ['US', 'CA'];
 
   // Optional promo code verification against server reward_claims or active Stripe promotion codes
   let matchedRewardClaimId = '';
@@ -225,33 +138,29 @@ export async function POST(req: NextRequest) {
       mode: 'payment',
       ...(authenticatedEmail ? { customer_email: authenticatedEmail } : {}),
       shipping_address_collection: {
-        allowed_countries: ['US', 'CA'],
+        allowed_countries: allowedCountries,
       },
-      shipping_options: [
-        qualifiesFreeShipping
-          ? {
-              shipping_rate_data: {
-                type: 'fixed_amount',
-                fixed_amount: { amount: 0, currency: 'usd' },
-                display_name: 'Free Shop Ground Shipping ($125+ Order)',
+      shipping_options: orderedShippingOptions.map((opt) => ({
+        shipping_rate_data: {
+          type: 'fixed_amount' as const,
+          fixed_amount: { amount: opt.amountCents, currency: 'usd' },
+          display_name: truncateStripeDisplayName(opt.displayName),
+          ...(opt.minDeliveryDays && opt.maxDeliveryDays
+            ? {
                 delivery_estimate: {
-                  minimum: { unit: 'business_day', value: 3 },
-                  maximum: { unit: 'business_day', value: 7 },
+                  minimum: { unit: 'business_day' as const, value: opt.minDeliveryDays },
+                  maximum: { unit: 'business_day' as const, value: opt.maxDeliveryDays },
                 },
-              },
-            }
-          : {
-              shipping_rate_data: {
-                type: 'fixed_amount',
-                fixed_amount: { amount: flatRateCents, currency: 'usd' },
-                display_name: 'Standard Garage Ground Shipping',
-                delivery_estimate: {
-                  minimum: { unit: 'business_day', value: 3 },
-                  maximum: { unit: 'business_day', value: 7 },
-                },
-              },
-            },
-      ],
+              }
+            : {}),
+          metadata: {
+            shipping_source: quote.source,
+            ...(opt.printfulShippingId
+              ? { printful_shipping_id: opt.printfulShippingId }
+              : {}),
+          },
+        },
+      })),
       ...(automaticTax ? { automatic_tax: { enabled: true } } : {}),
       ...(stripePromotionCodeId
         ? { discounts: [{ promotion_code: stripePromotionCodeId }] }
@@ -264,17 +173,21 @@ export async function POST(req: NextRequest) {
           product_data: {
             name: `${line.product.title} (${line.size} / ${line.color})`,
             description: `${line.product.collection} — Hard R Cycles`,
-            images: resolveAbsoluteImageUrl(origin, line.product.image_url),
+            images: resolveAbsoluteImageUrl(origin, line.imageUrl),
             metadata: {
               handle: line.product.handle,
               checkout_mode: line.product.checkout_mode,
               size: line.size,
               color: line.color,
+              ...(line.printfulSyncVariantId
+                ? { printful_sync_variant_id: String(line.printfulSyncVariantId) }
+                : {}),
             },
           },
         },
       })),
       metadata: {
+        app: 'hardrcycles',
         fulfillment_mode: fulfillmentMode,
         reward_claim_id: matchedRewardClaimId,
         promo_code: rawPromoCode,
@@ -288,6 +201,7 @@ export async function POST(req: NextRequest) {
       url: session.url,
       sessionId: session.id,
       fulfillmentMode,
+      shippingSource: quote.source,
     });
   } catch (err) {
     console.error('[api/checkout] Stripe create session failed:', err);

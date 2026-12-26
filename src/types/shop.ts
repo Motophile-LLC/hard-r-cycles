@@ -40,6 +40,7 @@ export type RackSlot =
   | 'wall_braap'
   | 'parts_shelf'
   | 'hard_r_originals'
+  | 'hats_beanies'
   | 'motophile_partner'
   | 'episode_drops'
   | 'vip_secret_stash';
@@ -47,6 +48,18 @@ export type RackSlot =
 export type ShopDepartment = 'APPAREL' | 'PARTS';
 
 export type CheckoutMode = 'shopify_link' | 'stripe_diy' | 'stripe_pod';
+
+export type PrintfulConfirmMode = 'draft' | 'on_payout' | 'immediate';
+
+export interface PrintfulVariantEntry {
+  sync_variant_id: number;
+  variant_id: number | null;
+  color: string;
+  size: string;
+  retail_price: number;
+  sku: string | null;
+  preview_url: string | null;
+}
 
 export interface ShopProduct {
   id: string;
@@ -66,6 +79,8 @@ export interface ShopProduct {
   image_url: string;
   active: boolean;
   sort_order: number;
+  printful_sync_product_id?: number | null;
+  printful_variants?: PrintfulVariantEntry[];
 }
 
 export type ShopViewMode = 'FLOOR' | 'GAME_BAY' | 'STUNT_LOT';
@@ -99,6 +114,7 @@ export type RackFilter =
   | 'rack_2_definition'
   | 'wall_braap'
   | 'hard_r_originals'
+  | 'hats_beanies'
   | 'motophile_partner'
   | 'episode_drops'
   | 'vip_secret_stash';
@@ -157,6 +173,7 @@ export interface CartItem {
   color: string;
   quantity: number;
   checkoutMode: CheckoutMode;
+  printfulSyncVariantId?: number | null;
 }
 
 export interface UnlockedReward {

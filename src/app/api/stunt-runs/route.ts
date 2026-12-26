@@ -19,7 +19,7 @@ export interface StuntRunRecord {
   is_permanent_pacesetter?: boolean;
 }
 
-export const TY_PERMANENT_PACE_SETTER_RECORD: StuntRunRecord = {
+const TY_PERMANENT_PACE_SETTER_RECORD: StuntRunRecord = {
   id: 'permanent-ty-sender261',
   rider_handle: 'TY • SENDER261',
   character_id: 'ty',
@@ -45,7 +45,7 @@ function withPermanentPaceSetter(
   return [TY_PERMANENT_PACE_SETTER_RECORD, ...filtered].slice(0, limit);
 }
 
-export const FALLBACK_STUNT_LEADERBOARD: StuntRunRecord[] = [
+const FALLBACK_STUNT_LEADERBOARD: StuntRunRecord[] = [
   {
     id: 'seed-stunt-1',
     rider_handle: 'MasterTech Dick',

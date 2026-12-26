@@ -6,6 +6,7 @@ import {
   Lock,
   Minus,
   Plus,
+  RefreshCw,
   Search,
   ShoppingBag,
   ShoppingCart,
@@ -18,12 +19,17 @@ import {
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   VIP_ORDER_THRESHOLD,
   VIP_SPEND_THRESHOLD,
   resolveCustomerMemoryState,
 } from '@/features/npc-memory/resolver';
+import {
+  findMatchingPrintfulVariant,
+  getAvailableSizesForColor,
+  getVariantPreviewImage,
+} from '@/lib/printfulVariants';
 import { useShopStore } from '@/store/useShopStore';
 import type { RackFilter, ShopProduct } from '@/types/shop';
 import { withSpriteVersion } from '@/utils/spriteVersion';
@@ -31,15 +37,78 @@ import { withSpriteVersion } from '@/utils/spriteVersion';
 const RACK_TABS: { id: RackFilter; label: string }[] = [
   { id: 'ALL', label: 'All Merch' },
   { id: 'hard_r_originals', label: 'Hard R Originals' },
+  { id: 'hats_beanies', label: 'Hats & Beanies' },
   { id: 'vip_secret_stash', label: 'VIP Stash' },
-  { id: 'rack_1_humor', label: 'Rack 1: Humor' },
-  { id: 'rack_2_definition', label: 'Rack 2: Definition' },
-  { id: 'wall_braap', label: 'Wall: Braap' },
+  { id: 'rack_1_humor', label: 'Shop Humor' },
+  { id: 'rack_2_definition', label: 'Definition' },
+  { id: 'wall_braap', label: "Talkin' Braap" },
 ];
+
+function getProductPriorityRank(p: ShopProduct): number {
+  if (p.checkout_mode !== 'shopify_link') {
+    if (p.rack_slot === 'hats_beanies') return 1;
+    if (p.department === 'PARTS') return 2;
+    return 0;
+  }
+  return 3;
+}
 
 const FREE_SHIPPING_THRESHOLD = 125;
 const FLAT_SHIPPING_COST = 9.95;
 const DEFAULT_MERCH_LOGO = '/brand/hard-r-cycles-logo.png';
+
+const US_STATES: ReadonlyArray<{ code: string; name: string }> = [
+  { code: 'AL', name: 'Alabama' }, { code: 'AK', name: 'Alaska' }, { code: 'AZ', name: 'Arizona' },
+  { code: 'AR', name: 'Arkansas' }, { code: 'CA', name: 'California' }, { code: 'CO', name: 'Colorado' },
+  { code: 'CT', name: 'Connecticut' }, { code: 'DE', name: 'Delaware' }, { code: 'DC', name: 'District of Columbia' },
+  { code: 'FL', name: 'Florida' }, { code: 'GA', name: 'Georgia' }, { code: 'HI', name: 'Hawaii' },
+  { code: 'ID', name: 'Idaho' }, { code: 'IL', name: 'Illinois' }, { code: 'IN', name: 'Indiana' },
+  { code: 'IA', name: 'Iowa' }, { code: 'KS', name: 'Kansas' }, { code: 'KY', name: 'Kentucky' },
+  { code: 'LA', name: 'Louisiana' }, { code: 'ME', name: 'Maine' }, { code: 'MD', name: 'Maryland' },
+  { code: 'MA', name: 'Massachusetts' }, { code: 'MI', name: 'Michigan' }, { code: 'MN', name: 'Minnesota' },
+  { code: 'MS', name: 'Mississippi' }, { code: 'MO', name: 'Missouri' }, { code: 'MT', name: 'Montana' },
+  { code: 'NE', name: 'Nebraska' }, { code: 'NV', name: 'Nevada' }, { code: 'NH', name: 'New Hampshire' },
+  { code: 'NJ', name: 'New Jersey' }, { code: 'NM', name: 'New Mexico' }, { code: 'NY', name: 'New York' },
+  { code: 'NC', name: 'North Carolina' }, { code: 'ND', name: 'North Dakota' }, { code: 'OH', name: 'Ohio' },
+  { code: 'OK', name: 'Oklahoma' }, { code: 'OR', name: 'Oregon' }, { code: 'PA', name: 'Pennsylvania' },
+  { code: 'RI', name: 'Rhode Island' }, { code: 'SC', name: 'South Carolina' }, { code: 'SD', name: 'South Dakota' },
+  { code: 'TN', name: 'Tennessee' }, { code: 'TX', name: 'Texas' }, { code: 'UT', name: 'Utah' },
+  { code: 'VT', name: 'Vermont' }, { code: 'VA', name: 'Virginia' }, { code: 'WA', name: 'Washington' },
+  { code: 'WV', name: 'West Virginia' }, { code: 'WI', name: 'Wisconsin' }, { code: 'WY', name: 'Wyoming' },
+];
+
+const CA_PROVINCES: ReadonlyArray<{ code: string; name: string }> = [
+  { code: 'AB', name: 'Alberta' }, { code: 'BC', name: 'British Columbia' }, { code: 'MB', name: 'Manitoba' },
+  { code: 'NB', name: 'New Brunswick' }, { code: 'NL', name: 'Newfoundland and Labrador' },
+  { code: 'NS', name: 'Nova Scotia' }, { code: 'NT', name: 'Northwest Territories' },
+  { code: 'NU', name: 'Nunavut' }, { code: 'ON', name: 'Ontario' }, { code: 'PE', name: 'Prince Edward Island' },
+  { code: 'QC', name: 'Quebec' }, { code: 'SK', name: 'Saskatchewan' }, { code: 'YT', name: 'Yukon' },
+];
+
+interface ShippingRateOptionUI {
+  id: string;
+  printfulShippingId: string | null;
+  displayName: string;
+  amountCents: number;
+  podRateCents: number;
+  diyRateCents: number;
+  currency: string;
+  minDeliveryDays: number | null;
+  maxDeliveryDays: number | null;
+}
+
+interface ShippingQuoteResponseUI {
+  source: 'printful_live' | 'flat_diy' | 'destination_required' | 'fallback_estimate';
+  fulfillmentMode: 'diy' | 'pod' | 'hybrid';
+  hasPodItems: boolean;
+  hasDiyItems: boolean;
+  subtotalCents: number;
+  destinationValid: boolean;
+  requiresDestinationForCheckout: boolean;
+  options: ShippingRateOptionUI[];
+  warning: string | null;
+  message: string | null;
+}
 
 function ProductCatalogCard({
   product,
@@ -49,26 +118,64 @@ function ProductCatalogCard({
   featured?: boolean;
 }) {
   const addToCart = useShopStore((s) => s.addToCart);
-  const defaultSize = product.sizes[0] ?? 'One Size';
-  const defaultColor = product.colors[0] ?? 'Standard';
+  const variants = useMemo(
+    () => (Array.isArray(product.printful_variants) ? product.printful_variants : []),
+    [product.printful_variants],
+  );
+  const defaultColor = product.colors[0] ?? variants[0]?.color ?? 'Standard';
+  const defaultSizes =
+    variants.length > 0 ? getAvailableSizesForColor(variants, defaultColor) : product.sizes;
+  const defaultSize = defaultSizes[0] ?? product.sizes[0] ?? 'One Size';
   const [selectedSize, setSelectedSize] = useState(defaultSize);
   const [selectedColor, setSelectedColor] = useState(defaultColor);
   const [addedPulse, setAddedPulse] = useState(false);
-  const initialImg = product.image_url?.trim() || DEFAULT_MERCH_LOGO;
-  const [imgSrc, setImgSrc] = useState(initialImg);
-  const isDefaultLogo = imgSrc === DEFAULT_MERCH_LOGO;
+  const [brokenImgUrl, setBrokenImgUrl] = useState<string | null>(null);
   const isDirectStripe =
     product.checkout_mode === 'stripe_diy' || product.checkout_mode === 'stripe_pod';
 
+  const availableSizes = useMemo(() => {
+    if (variants.length === 0) return product.sizes;
+    const forColor = getAvailableSizesForColor(variants, selectedColor);
+    return forColor.length > 0 ? forColor : product.sizes;
+  }, [variants, selectedColor, product.sizes]);
+
+  const activeVariant = useMemo(() => {
+    if (!isDirectStripe || variants.length === 0) return null;
+    return findMatchingPrintfulVariant(variants, selectedSize, selectedColor);
+  }, [isDirectStripe, variants, selectedSize, selectedColor]);
+
+  const fallbackImg = product.image_url?.trim() || DEFAULT_MERCH_LOGO;
+  const candidateImg =
+    variants.length > 0
+      ? getVariantPreviewImage(variants, selectedSize, selectedColor, fallbackImg)
+      : fallbackImg;
+  const imgSrc =
+    candidateImg && candidateImg !== brokenImgUrl ? candidateImg : DEFAULT_MERCH_LOGO;
+  const isDefaultLogo = imgSrc === DEFAULT_MERCH_LOGO;
+  const displayPrice = activeVariant ? activeVariant.retail_price : product.price_min;
+  const variantUnavailable = isDirectStripe && variants.length > 0 && !activeVariant;
+
+  const handleSelectColor = (clr: string) => {
+    setSelectedColor(clr);
+    if (variants.length > 0) {
+      const nextSizes = getAvailableSizesForColor(variants, clr);
+      if (nextSizes.length > 0 && !nextSizes.includes(selectedSize)) {
+        setSelectedSize(nextSizes[0]);
+      }
+    }
+  };
+
   const handleAdd = () => {
+    if (variantUnavailable) return;
     addToCart({
       handle: product.handle,
       title: product.title,
       image_url: imgSrc,
-      unitPrice: product.price_min,
-      size: selectedSize,
-      color: selectedColor,
+      unitPrice: displayPrice,
+      size: activeVariant?.size ?? selectedSize,
+      color: activeVariant?.color ?? selectedColor,
       checkoutMode: product.checkout_mode,
+      printfulSyncVariantId: activeVariant?.sync_variant_id ?? null,
     });
     setAddedPulse(true);
     window.setTimeout(() => setAddedPulse(false), 1600);
@@ -91,7 +198,7 @@ function ProductCatalogCard({
           src={imgSrc}
           alt={product.title}
           fill
-          onError={() => setImgSrc(DEFAULT_MERCH_LOGO)}
+          onError={() => setBrokenImgUrl(candidateImg)}
           className={isDefaultLogo ? 'object-contain p-1.5' : 'object-cover'}
         />
       </div>
@@ -117,9 +224,11 @@ function ProductCatalogCard({
             ) : null}
           </div>
           <span className="shrink-0 text-xs font-black text-emerald-700">
-            {product.price_min === product.price_max
-              ? `$${product.price_min.toFixed(2)}`
-              : `$${product.price_min.toFixed(2)}–$${product.price_max.toFixed(2)}`}
+            {activeVariant
+              ? `$${displayPrice.toFixed(2)}`
+              : product.price_min === product.price_max
+                ? `$${product.price_min.toFixed(2)}`
+                : `$${product.price_min.toFixed(2)}–$${product.price_max.toFixed(2)}`}
           </span>
         </div>
 
@@ -132,10 +241,10 @@ function ProductCatalogCard({
 
         {isDirectStripe ? (
           <div className="mt-2 space-y-1.5">
-            {product.sizes.length > 0 ? (
+            {availableSizes.length > 0 ? (
               <div className="flex flex-wrap items-center gap-1">
                 <span className="text-[10px] font-black uppercase text-zinc-500">Size:</span>
-                {product.sizes.map((sz) => (
+                {availableSizes.map((sz) => (
                   <button
                     key={sz}
                     type="button"
@@ -161,7 +270,7 @@ function ProductCatalogCard({
                     key={clr}
                     type="button"
                     aria-pressed={selectedColor === clr}
-                    onClick={() => setSelectedColor(clr)}
+                    onClick={() => handleSelectColor(clr)}
                     className={`cursor-pointer rounded border px-1.5 py-0.5 text-[10px] font-black ${
                       selectedColor === clr
                         ? 'border-black bg-amber-300 text-black'
@@ -177,14 +286,17 @@ function ProductCatalogCard({
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
                 type="button"
+                disabled={variantUnavailable}
                 onClick={handleAdd}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-black bg-amber-400 px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-amber-300"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border-2 border-black bg-amber-400 px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {addedPulse ? (
                   <>
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Added to Cart
                   </>
+                ) : variantUnavailable ? (
+                  'Unavailable'
                 ) : (
                   <>
                     <ShoppingCart className="h-3.5 w-3.5" aria-hidden="true" />
@@ -256,7 +368,29 @@ export function ShopDrawer() {
   const [query, setQuery] = useState('');
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+  const [shipCountryOverride, setShipCountryOverride] = useState<'US' | 'CA' | null>(null);
+  const [shipStateOverride, setShipStateOverride] = useState<string | null>(null);
+  const [shipPostalOverride, setShipPostalOverride] = useState<string | null>(null);
+  const [shippingQuote, setShippingQuote] = useState<ShippingQuoteResponseUI | null>(null);
+  const [shippingLoading, setShippingLoading] = useState(false);
+  const [shippingQuoteError, setShippingQuoteError] = useState<string | null>(null);
+  const [selectedShippingId, setSelectedShippingId] = useState('');
   const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const savedAddress = userProfile?.default_shipping_address;
+  const savedCountryDefault: 'US' | 'CA' =
+    savedAddress?.country?.trim().toUpperCase() === 'CA' ? 'CA' : 'US';
+  const shipCountry: 'US' | 'CA' = shipCountryOverride ?? savedCountryDefault;
+  const shipState =
+    shipStateOverride ??
+    (shipCountryOverride === null && savedAddress?.state?.trim()
+      ? savedAddress.state.trim().toUpperCase().slice(0, 2)
+      : '');
+  const shipPostal =
+    shipPostalOverride ??
+    (savedAddress?.postal_code?.trim()
+      ? savedAddress.postal_code.trim().toUpperCase()
+      : '');
 
   const isOpen =
     openDrawer === 'APPAREL' ||
@@ -270,7 +404,103 @@ export function ShopDrawer() {
   const cartSubtotal = hasHydrated
     ? cart.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
     : 0;
+  const hasPodItems = hasHydrated && cart.some((item) => item.checkoutMode === 'stripe_pod');
+  const hasDiyItems = hasHydrated && cart.some((item) => item.checkoutMode === 'stripe_diy');
+  const diySubtotal = hasHydrated
+    ? cart
+        .filter((item) => item.checkoutMode === 'stripe_diy')
+        .reduce((sum, item) => sum + item.unitPrice * item.quantity, 0)
+    : 0;
   const remainingForFreeShipping = Math.max(0, FREE_SHIPPING_THRESHOLD - cartSubtotal);
+
+  const fetchShippingQuote = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!hasHydrated || cart.length === 0 || !hasPodItems) {
+        setShippingQuote(null);
+        setShippingQuoteError(null);
+        return;
+      }
+
+      setShippingLoading(true);
+      setShippingQuoteError(null);
+      try {
+        const res = await fetch('/api/shipping/rates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal,
+          body: JSON.stringify({
+            items: cart.map((item) => ({
+              handle: item.handle,
+              quantity: item.quantity,
+              size: item.size,
+              color: item.color,
+            })),
+            destination: {
+              country: shipCountry,
+              state: shipState,
+              postalCode: shipPostal,
+            },
+          }),
+        });
+        const json = (await res.json()) as ShippingQuoteResponseUI & { error?: string };
+        if (!res.ok) {
+          setShippingQuoteError(json.error ?? 'Could not calculate live shipping rates.');
+          return;
+        }
+        setShippingQuote(json);
+        setSelectedShippingId((prev) => {
+          if (json.options.some((o) => o.id === prev)) return prev;
+          return json.options[0]?.id ?? '';
+        });
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setShippingQuoteError('Network error fetching shipping rates.');
+      } finally {
+        if (!signal?.aborted) {
+          setShippingLoading(false);
+        }
+      }
+    },
+    [hasHydrated, cart, hasPodItems, shipCountry, shipState, shipPostal],
+  );
+
+  // Debounced live Printful shipping rate lookup when Cart is open with POD items
+  useEffect(() => {
+    if (openDrawer !== 'CART' || !hasHydrated || cart.length === 0 || !hasPodItems) {
+      return;
+    }
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void fetchShippingQuote(controller.signal);
+    }, 350);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [openDrawer, hasHydrated, cart.length, hasPodItems, fetchShippingQuote]);
+
+  const selectedShippingOption = useMemo(() => {
+    if (!shippingQuote || shippingQuote.options.length === 0) return null;
+    return (
+      shippingQuote.options.find((opt) => opt.id === selectedShippingId) ??
+      shippingQuote.options[0] ??
+      null
+    );
+  }, [shippingQuote, selectedShippingId]);
+
+  const estimatedShippingDollars = useMemo(() => {
+    if (!hasHydrated || cart.length === 0) return 0;
+    if (hasPodItems) {
+      return selectedShippingOption ? selectedShippingOption.amountCents / 100 : null;
+    }
+    return diySubtotal >= FREE_SHIPPING_THRESHOLD ? 0 : FLAT_SHIPPING_COST;
+  }, [hasHydrated, cart.length, hasPodItems, selectedShippingOption, diySubtotal]);
+
+  const needsDestinationBeforeCheckout = Boolean(
+    hasPodItems &&
+      shippingQuote?.requiresDestinationForCheckout &&
+      !shippingQuote.destinationValid,
+  );
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -339,19 +569,25 @@ export function ShopDrawer() {
       );
     });
 
-    if (highlightedDropHandle) {
-      return [...list].sort((a, b) => {
+    return [...list].sort((a, b) => {
+      if (highlightedDropHandle) {
         if (a.handle === highlightedDropHandle && b.handle !== highlightedDropHandle) {
           return -1;
         }
         if (b.handle === highlightedDropHandle && a.handle !== highlightedDropHandle) {
           return 1;
         }
-        return 0;
-      });
-    }
-
-    return list;
+      }
+      if (openDrawer === 'PARTS') {
+        const aIsParts = a.department === 'PARTS' ? 0 : 1;
+        const bIsParts = b.department === 'PARTS' ? 0 : 1;
+        if (aIsParts !== bIsParts) return aIsParts - bIsParts;
+      } else {
+        const rankDiff = getProductPriorityRank(a) - getProductPriorityRank(b);
+        if (rankDiff !== 0) return rankDiff;
+      }
+      return a.sort_order - b.sort_order;
+    });
   }, [
     products,
     openDrawer,
@@ -385,6 +621,16 @@ export function ShopDrawer() {
             color: item.color,
           })),
           promoCode: appliedPromoCode || undefined,
+          ...(hasPodItems
+            ? {
+                shippingDestination: {
+                  country: shipCountry,
+                  state: shipState,
+                  postalCode: shipPostal,
+                },
+                selectedShippingId: selectedShippingOption?.id || undefined,
+              }
+            : {}),
         }),
       });
       const json = (await res.json()) as { url?: string; error?: string };
@@ -482,28 +728,47 @@ export function ShopDrawer() {
         {/* Cart View */}
         {openDrawer === 'CART' ? (
           <div className="flex flex-1 flex-col overflow-y-auto p-3 sm:p-4">
-            {/* Free shipping meter */}
-            <div className="rounded-2xl border-3 border-black bg-white p-3 shadow-[3px_3px_0px_#000]">
-              <div className="flex items-center justify-between text-xs font-black">
-                <span className="flex items-center gap-1.5">
-                  <Truck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  {remainingForFreeShipping === 0
-                    ? 'FREE Garage Ground Shipping Unlocked!'
-                    : `$${remainingForFreeShipping.toFixed(2)} away from FREE shipping ($125+)`}
-                </span>
-                <span className="text-zinc-600">
-                  Flat ${FLAT_SHIPPING_COST.toFixed(2)}
-                </span>
+            {/* Shipping banner */}
+            {hasPodItems ? (
+              <div className="rounded-2xl border-3 border-black bg-purple-100 p-3 shadow-[3px_3px_0px_#000]">
+                <div className="flex items-start justify-between gap-2 text-xs font-black text-black">
+                  <span className="flex items-center gap-1.5">
+                    <Truck className="h-4 w-4 shrink-0 text-purple-800" aria-hidden="true" />
+                    Live Printful Carrier Shipping
+                  </span>
+                  <span className="rounded border border-black bg-white px-1.5 py-0.5 text-[10px] uppercase">
+                    {hasDiyItems ? 'Hybrid Cart' : 'Made to Order'}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] font-bold text-zinc-700">
+                  {hasDiyItems
+                    ? `Made-to-order Printful items use live carrier rates by address. Shop-stocked items ship flat $${FLAT_SHIPPING_COST.toFixed(2)} (free at $${FREE_SHIPPING_THRESHOLD}+ DIY).`
+                    : 'Printful charges shipping separately by item & destination. Enter your State and ZIP below for exact carrier rates before paying.'}
+                </p>
               </div>
-              <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full border-2 border-black bg-zinc-200">
-                <div
-                  className="h-full bg-emerald-500 transition-all"
-                  style={{
-                    width: `${Math.min(100, (cartSubtotal / FREE_SHIPPING_THRESHOLD) * 100)}%`,
-                  }}
-                />
+            ) : (
+              <div className="rounded-2xl border-3 border-black bg-white p-3 shadow-[3px_3px_0px_#000]">
+                <div className="flex items-center justify-between text-xs font-black">
+                  <span className="flex items-center gap-1.5">
+                    <Truck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+                    {remainingForFreeShipping === 0
+                      ? 'FREE Garage Ground Shipping Unlocked!'
+                      : `$${remainingForFreeShipping.toFixed(2)} away from FREE shipping ($125+)`}
+                  </span>
+                  <span className="text-zinc-600">
+                    Flat ${FLAT_SHIPPING_COST.toFixed(2)}
+                  </span>
+                </div>
+                <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full border-2 border-black bg-zinc-200">
+                  <div
+                    className="h-full bg-emerald-500 transition-all"
+                    style={{
+                      width: `${Math.min(100, (cartSubtotal / FREE_SHIPPING_THRESHOLD) * 100)}%`,
+                    }}
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Cart items */}
             <div className="mt-3 flex-1 space-y-2.5">
@@ -616,6 +881,152 @@ export function ShopDrawer() {
               )}
             </div>
 
+            {/* Live Printful Shipping Estimator */}
+            {hasHydrated && cart.length > 0 && hasPodItems ? (
+              <div className="mt-3 space-y-2.5 rounded-2xl border-3 border-black bg-white p-3 shadow-[3px_3px_0px_#000]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-[11px] font-black uppercase text-black">
+                    <Truck className="h-3.5 w-3.5 text-purple-800" aria-hidden="true" />
+                    Shipping Destination &amp; Live Rates
+                  </span>
+                  <button
+                    type="button"
+                    disabled={shippingLoading}
+                    onClick={() => void fetchShippingQuote()}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-amber-200 px-2 py-1 text-[10px] font-black uppercase text-black hover:bg-amber-300 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3 w-3 ${shippingLoading ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
+                    />
+                    {shippingLoading ? 'Quoting...' : 'Get Rates'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label
+                      htmlFor="cart-ship-country"
+                      className="mb-0.5 block text-[10px] font-black uppercase text-zinc-600"
+                    >
+                      Country
+                    </label>
+                    <select
+                      id="cart-ship-country"
+                      value={shipCountry}
+                      onChange={(e) => {
+                        const nextCountry = e.target.value === 'CA' ? 'CA' : 'US';
+                        setShipCountryOverride(nextCountry);
+                        setShipStateOverride('');
+                      }}
+                      className="w-full rounded-lg border-2 border-black bg-amber-50 px-2 py-1.5 text-xs font-black text-black"
+                    >
+                      <option value="US">US</option>
+                      <option value="CA">CA</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="cart-ship-state"
+                      className="mb-0.5 block text-[10px] font-black uppercase text-zinc-600"
+                    >
+                      {shipCountry === 'CA' ? 'Province' : 'State'}
+                    </label>
+                    <select
+                      id="cart-ship-state"
+                      value={shipState}
+                      onChange={(e) => setShipStateOverride(e.target.value)}
+                      className="w-full rounded-lg border-2 border-black bg-amber-50 px-2 py-1.5 text-xs font-black text-black"
+                    >
+                      <option value="">Select</option>
+                      {(shipCountry === 'CA' ? CA_PROVINCES : US_STATES).map((region) => (
+                        <option key={region.code} value={region.code}>
+                          {region.code} — {region.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="cart-ship-postal"
+                      className="mb-0.5 block text-[10px] font-black uppercase text-zinc-600"
+                    >
+                      {shipCountry === 'CA' ? 'Postal' : 'ZIP Code'}
+                    </label>
+                    <input
+                      id="cart-ship-postal"
+                      type="text"
+                      value={shipPostal}
+                      onChange={(e) => setShipPostalOverride(e.target.value.toUpperCase())}
+                      placeholder={shipCountry === 'CA' ? 'M5V 3L9' : '37203'}
+                      maxLength={10}
+                      className="w-full rounded-lg border-2 border-black bg-amber-50 px-2 py-1.5 text-xs font-black uppercase text-black placeholder:font-semibold placeholder:text-zinc-400"
+                    />
+                  </div>
+                </div>
+
+                {shippingQuoteError ? (
+                  <p role="alert" className="text-[11px] font-bold text-red-700">
+                    {shippingQuoteError}
+                  </p>
+                ) : null}
+
+                {shippingQuote?.warning ? (
+                  <p className="rounded-lg border border-amber-600 bg-amber-50 px-2 py-1.5 text-[10px] font-bold text-amber-900">
+                    {shippingQuote.warning}
+                  </p>
+                ) : null}
+
+                {shippingQuote?.source === 'destination_required' && shippingQuote.message ? (
+                  <p className="rounded-lg border border-dashed border-black/40 bg-zinc-50 px-2.5 py-2 text-[11px] font-bold text-zinc-700">
+                    {shippingQuote.message}
+                  </p>
+                ) : null}
+
+                {shippingQuote && shippingQuote.options.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {shippingQuote.options.map((opt) => {
+                      const active = selectedShippingOption?.id === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setSelectedShippingId(opt.id)}
+                          className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border-2 border-black px-2.5 py-2 text-left text-xs transition-colors ${
+                            active
+                              ? 'bg-emerald-200 text-black shadow-[2px_2px_0px_#000]'
+                              : 'bg-zinc-50 text-zinc-800 hover:bg-amber-100'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-black">{opt.displayName}</p>
+                            {opt.minDeliveryDays && opt.maxDeliveryDays ? (
+                              <p className="text-[10px] font-bold text-zinc-600">
+                                Est. {opt.minDeliveryDays}–{opt.maxDeliveryDays} business days
+                              </p>
+                            ) : null}
+                          </div>
+                          <span className="shrink-0 font-black text-emerald-900">
+                            {opt.amountCents === 0
+                              ? 'FREE'
+                              : `$${(opt.amountCents / 100).toFixed(2)}`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                    {shippingQuote.source === 'printful_live' && shippingQuote.message ? (
+                      <p className="text-[10px] font-bold text-zinc-500">
+                        {shippingQuote.message}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             {/* Unlocked Flat Rate Panic Rewards & Promo Input */}
             <div className="mt-4 space-y-2.5 border-t-3 border-black pt-3">
               {hasHydrated && unlockedRewards.length > 0 ? (
@@ -673,14 +1084,42 @@ export function ShopDrawer() {
                 </div>
               ) : null}
 
-              <div className="flex items-center justify-between text-sm font-black">
-                <span>Subtotal</span>
-                <span>${cartSubtotal.toFixed(2)}</span>
+              <div className="space-y-1 text-xs font-bold text-zinc-700">
+                <div className="flex items-center justify-between">
+                  <span>Subtotal</span>
+                  <span className="font-black text-black">${cartSubtotal.toFixed(2)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Shipping</span>
+                  <span className="font-black text-black">
+                    {shippingLoading && hasPodItems
+                      ? 'Calculating...'
+                      : estimatedShippingDollars === null
+                        ? 'Enter State & ZIP'
+                        : estimatedShippingDollars === 0
+                          ? 'FREE'
+                          : `$${estimatedShippingDollars.toFixed(2)}`}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between border-t border-black/20 pt-1 text-sm font-black text-black">
+                  <span>Estimated Total</span>
+                  <span>
+                    {estimatedShippingDollars === null
+                      ? `$${cartSubtotal.toFixed(2)} + ship`
+                      : `$${(cartSubtotal + estimatedShippingDollars).toFixed(2)}`}
+                  </span>
+                </div>
               </div>
+
+              {needsDestinationBeforeCheckout ? (
+                <p className="text-center text-[11px] font-bold text-purple-900">
+                  Select your State/Province and ZIP/Postal Code above to unlock live Printful shipping rates.
+                </p>
+              ) : null}
 
               <button
                 type="button"
-                disabled={cart.length === 0 || checkoutBusy}
+                disabled={cart.length === 0 || checkoutBusy || needsDestinationBeforeCheckout}
                 onClick={handleStripeCheckout}
                 className="w-full cursor-pointer rounded-2xl border-4 border-black bg-emerald-400 py-3 text-sm font-black uppercase text-black shadow-[4px_4px_0px_#000] hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -881,9 +1320,11 @@ export function ShopDrawer() {
                 <div className="rounded-2xl border-3 border-black bg-white p-6 text-center text-sm font-bold text-zinc-600">
                   {activeRackFilter === 'vip_secret_stash' && !query
                     ? 'VIP Secret Stash is unlocked — exclusive Hard R VIP drops will appear right here as soon as they hit the rack.'
-                    : activeRackFilter === 'hard_r_originals' && !query
-                      ? 'No Hard R Originals stocked yet—add your first direct Stripe item in the Admin Dashboard!'
-                      : `No merch matched "${query || activeRackFilter}". Clear the filter to browse all ${products.length} items.`}
+                    : activeRackFilter === 'hats_beanies' && !query
+                      ? 'No hats or beanies stocked yet—add headwear in Printful and sync from Admin!'
+                      : activeRackFilter === 'hard_r_originals' && !query
+                        ? 'No Hard R Originals stocked yet—add your first direct Stripe item in the Admin Dashboard!'
+                        : `No merch matched "${query || activeRackFilter}". Clear the filter to browse all ${products.length} items.`}
                 </div>
               ) : (
                 filteredProducts.map((product) => (

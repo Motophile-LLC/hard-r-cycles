@@ -35,6 +35,7 @@ export type InteractiveZoneId =
   | 'apparel_humor'
   | 'apparel_definition'
   | 'apparel_hats'
+  | 'apparel_table'
   | 'zone_apparel'
   | 'zone_parts'
   | 'counter_service'
@@ -65,10 +66,10 @@ const ZONE_PRIORITY: Array<{ match: string; meta: Omit<ZoneMeta, 'targetName'> }
   { match: 'bay_02_lift', meta: { zone: 'bay_02', label: 'Bay 2 • Play' } },
   { match: 'bay_03_lift', meta: { zone: 'bay_03', label: 'Bay 3 • Play' } },
   { match: 'bay_breaker_panel', meta: { zone: 'breaker_panel', label: '200A Breaker Panel' } },
-  { match: 'apparel_rack_humor', meta: { zone: 'apparel_humor', label: 'Shop Humor Rack' } },
-  { match: 'apparel_rack_definition', meta: { zone: 'apparel_definition', label: 'Definition Rack' } },
-  { match: 'apparel_hat_pegboard', meta: { zone: 'apparel_hats', label: 'Hat Wall & Stickers' } },
-  { match: 'apparel_sticker_table', meta: { zone: 'apparel_hats', label: 'Hat Wall & Stickers' } },
+  { match: 'apparel_rack_humor', meta: { zone: 'apparel_humor', label: 'Hard R Apparel & Humor' } },
+  { match: 'apparel_rack_definition', meta: { zone: 'apparel_definition', label: 'Hard R Apparel & Merch' } },
+  { match: 'apparel_hat_pegboard', meta: { zone: 'apparel_hats', label: 'Hats & Beanies Wall' } },
+  { match: 'apparel_sticker_table', meta: { zone: 'apparel_table', label: 'Hard R Originals & Stickers' } },
   { match: 'staff_dick', meta: { zone: 'staff_dick', label: 'Talk to Dick' } },
   { match: 'staff_scooter', meta: { zone: 'staff_scooter', label: 'Talk to Scooter' } },
   { match: 'staff_v', meta: { zone: 'staff_v', label: 'Talk to V' } },
@@ -441,15 +442,16 @@ export function MasterShopModel() {
         store.pushOverheadBark('dick', "Door's open, boots wiped — go buy something!", 4200);
         break;
       case 'apparel_humor':
-        store.setOpenDrawer('APPAREL', 'rack_1_humor');
-        store.setCameraFocus('APPAREL');
-        break;
       case 'apparel_definition':
-        store.setOpenDrawer('APPAREL', 'rack_2_definition');
+        store.setOpenDrawer('APPAREL', 'ALL');
         store.setCameraFocus('APPAREL');
         break;
       case 'apparel_hats':
-        store.setOpenDrawer('APPAREL', 'wall_braap');
+        store.setOpenDrawer('APPAREL', 'hats_beanies');
+        store.setCameraFocus('APPAREL');
+        break;
+      case 'apparel_table':
+        store.setOpenDrawer('APPAREL', 'hard_r_originals');
         store.setCameraFocus('APPAREL');
         break;
       case 'zone_apparel':
@@ -625,13 +627,13 @@ export function MasterShopModel() {
       <ClothingRackProp3D
         position={[-6.8, 0, -1.63]}
         rotationY={Math.PI / 2}
-        label="Shop Humor Rack"
+        label="Hard R Apparel & Humor"
         onClick={() => handleZoneClick('apparel_humor')}
       />
       <ClothingRackProp3D
         position={[-6.8, 0, 1.77]}
         rotationY={Math.PI / 2}
-        label="Definition Rack"
+        label="Hard R Apparel & Merch"
         onClick={() => handleZoneClick('apparel_definition')}
       />
       <VtwinEngineStand3D position={[2.17, 0, -1.03]} rotationY={-0.35} />

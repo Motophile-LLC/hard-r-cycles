@@ -9,6 +9,7 @@ const VALID_RACK_SLOTS: RackSlot[] = [
   'wall_braap',
   'parts_shelf',
   'hard_r_originals',
+  'hats_beanies',
   'motophile_partner',
   'episode_drops',
   'vip_secret_stash',
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
   const { data, error } = await adminDb
     .from('products')
     .select(
-      'id, handle, title, collection, rack_slot, department, checkout_mode, external_url, price_min, price_max, colors, sizes, tags, fit_notes, image_url, active, sort_order, created_at, updated_at',
+      'id, handle, title, collection, rack_slot, department, checkout_mode, external_url, price_min, price_max, colors, sizes, tags, fit_notes, image_url, active, sort_order, printful_sync_product_id, printful_variants, created_at, updated_at',
     )
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: false });
