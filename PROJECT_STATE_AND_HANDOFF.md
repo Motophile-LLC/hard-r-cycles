@@ -1,6 +1,6 @@
 # Hard R Cycles — Project State & New-Chat Handoff
 
-**Last Updated:** `2026-12-25`
+**Last Updated:** `2026-12-27`
 **Purpose:** Compact single-file handoff so a brand-new chat can pick up immediately without re-reading prior conversation history.
 **Tripo 3D Asset Queue:** [TRIPO_ASSET_QUEUE.md](TRIPO_ASSET_QUEUE.md) (keep updated as assets are modeled/exported)
 
@@ -42,6 +42,11 @@
   - **Flat Rate Panic (`modelRegistry.ts`, `useGameStore.ts`, `ShopBuddyNPC.tsx`, `ServiceWriterNPC.tsx`, `GameHUD.tsx`, `TutorialWalkthrough.tsx`, `CharacterModel3D.tsx`, `ToolChest.tsx`, `MechanicBillboard.tsx`, `shiftJobs.ts`, `CameraRig.tsx`, `MotorcycleMesh.tsx`):** Added `ShopBuddyId` (`'dynabro' | CharacterModelId`) and dynamic writer/buddy mapping (`getServiceWriterCharacterId`, `getShopBuddyMeta`, `pickNextShopBuddyId`, `DynaBroSpriteBuddy` for `'dynabro'`); normalized standing GLB scale/grounding; aligned service counter (`[-5.17, 0, -0.9]`), buddy bubble (`Y = 2.22`), `ToolChest` (`[-1.92, 0, -1.04]`, `rotY = 0.28`, pickups `Y = 1.22`), `FOCUS_STAND_POSITIONS` (`Z ≈ -0.96..-0.98`), and `HOTSPOT_POSITIONS`; added `sampleCubicBezier2D` rerouting `roll_on`, `roll_off_next`, and `ride_out` (`maxWorldX ≈ 2.19`, ≥1.50m clear of right wall at `X = 3.69`) down the open `+Z` aisle with `rotation.order = 'YZX'`.
   - **`TestFireMiniGame.tsx` crash fix:** Added `hitsRef = useRef(0)` and moved `finish('perfect')` outside the `setHits` state updater to eliminate React's `setState`-in-render error on `GameHUD`.
 - **Build Status:** `npx tsc --noEmit`, `npx eslint`, and `npm run build` verified exit code `0` (`46/46` routes).
+- **Social Media State (`planning/brand/SOCIAL_LAUNCH_KIT.md`):**
+  - Locked **one `@HardRCycles` brand account per platform** strategy (`2026-12-27`; separate Dick/V/Scooter accounts retired).
+  - **Live:** YouTube (`@HardRCycles`, branded + virtual-shop description + all 5 links live, 0 uploads; matching `2560×1440` banner ready for manual upload in YouTube Studio), Facebook Page (`Hard R Cycles`, custom site-matched cover banner + avatar + bio + **Learn more** CTA + all cross-links + pinned 4-panel welcome post live), Instagram (`@hardrcycles`, Business account / `Motorcycle Repair Shop`, avatar + virtual-shop bio live, 0 posts; add clickable links on mobile & finish FB link in Meta Business Suite/app), TikTok (`@hard.r.cycles`, avatar + virtual-shop bio live; old posts cleanup + links in mobile app), and Lemon8 (`@hard.r.cycles`, website/IG/YT linked; upload avatar, add bio & link TikTok in mobile app — desktop web is view-only).
+  - **Pending:** X/Twitter.
+  - Admin social dispatch (`src/features/skit-madlibs/socialPublisher.ts`, `/api/admin/social-dispatch`) targets `@HardRCycles` across platforms (dry-run ready; live scheduler API credentials not yet connected).
 
 ---
 

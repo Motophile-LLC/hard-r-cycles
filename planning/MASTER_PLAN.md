@@ -110,7 +110,7 @@ Replaces automated all-day social auto-posting (which causes follower fatigue an
   - **Dick (Paying Customer Gate):** Requires verified Hard R order (`total_orders >= 1` in `customer_memory`); non-buyers get roasted and linked straight to Hard R apparel racks.
 - **Instant Personal Download + Contest Entry:** Every rider can immediately download and share their branded 3D shop selfie PNG to their own socials. To compete, SSO users submit their snapshot + social handle to the active daily/weekly contest (`public.selfie_contests`, `public.character_selfies`).
 - **Moderation & SSO Voting:** Submissions go through a 1-click `/admin` approval queue (`pending` -> `approved` / `rejected`) before entering the public gallery. Signed-in SSO users cast upvotes (`public.selfie_votes`, enforced at 1 vote per user per entry).
-- **Winner Spotlight:** The #1 voted selfie at cycle end is pinned on the in-shop **Winner Board** and receives **one curated official social shoutout** on that character's social channel tagging the winning handle.
+- **Winner Spotlight:** The #1 voted selfie at cycle end is pinned on the in-shop **Winner Board** and receives **one curated official social shoutout** on `@HardRCycles` tagging the winning handle.
 
 ### 3.6 Weekly Community Mad-Libs Skit Engine ("Write the Episode") & `HardRToons` Pipeline (Decisions #4 & #5)
 
@@ -143,7 +143,7 @@ Turns the automated `HardRToons` production workflow into a weekly user-written 
    - `d:\HardRToons` renders pure 2D keyframes -> Google Flow Veo 3.1 Frames-to-Video -> FFmpeg `xfade` assembly (`Final_Short.mp4`).
    - `/api/admin/episodes` ingests the finished `EpisodeManifest` into `public.episode_knowledge` so Dick, V, and Scooter immediately reference the community episode and promote any tied drop SKU via **zero-API local keyword/tag matching**, while the finished short appears inside an in-shop **Shop TV / Skit Archive** modal.
 - **Safe Official-API Social Distribution (Decision #5):**
-  - Manually create and verify the 4 official channels once (`Hard R Cycles`, `Dick`, `V`, `Scooter`). **Never** automate account registration via headless browsers or disposable inboxes (avoids CAPTCHA blocks, platform ToS violations, and permanent bans).
+  - Manually create and verify the single official `@HardRCycles` brand account on each platform (YouTube, Instagram, TikTok, Facebook, X — updated `2026-12-27` from the original 4-character-account plan). **Never** automate account registration via headless browsers or disposable inboxes (avoids CAPTCHA blocks, platform ToS violations, and permanent bans).
   - Publish weekly episode cuts, cross-tags, deep-link captions (`?dept=apparel&drop=<slug>`), and the single weekly Selfie Contest winner shoutout via **official platform APIs** (YouTube Data API v3, Meta Graph API, TikTok Content Posting API, X API v2) or a single official multi-channel publishing API triggered from `/admin`.
 
 ---

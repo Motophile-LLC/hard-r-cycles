@@ -1,19 +1,8 @@
 import type { Metadata, Viewport } from 'next';
+import { DEFAULT_OG_IMAGE_PATH, getSiteUrl } from '@/lib/seo';
 import './globals.css';
 
-function resolveSiteUrl(): URL {
-  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (raw) {
-    try {
-      return new URL(raw);
-    } catch {
-      // Fallback safely if env value is malformed
-    }
-  }
-  return new URL('http://localhost:3000');
-}
-
-const siteUrl = resolveSiteUrl();
+const siteUrl = getSiteUrl();
 
 export const viewport: Viewport = {
   width: 'device-width',
@@ -25,41 +14,52 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: siteUrl,
   title: {
-    default: 'Hard R Cycles — Interactive Motorcycle Shop & Flat Rate Panic',
+    default:
+      'Hard R Cycles — 3D Virtual Motorcycle Shop, Biker Apparel & Stunt Racing',
     template: '%s | Hard R Cycles',
   },
   description:
-    'Walk into the living 3D cartoon Hard R Cycles dealership floor: shop V’s apparel racks, talk trash with Dick & Scooter, earn merch discounts in Flat Rate Panic, and grab Hard R Originals gear.',
+    'Step inside the 3D cartoon Hard R Cycles dealership: shop biker tees, hoodies, hats & Hard R Originals, wrench through Flat Rate Panic, tear up the Stunt Lot, and race Dirt Track & Laguna Seca.',
   keywords: [
     'Hard R Cycles',
-    'motorcycle apparel',
-    'biker humor shirts',
+    'virtual motorcycle shop',
+    'biker apparel',
+    'motorcycle humor shirts',
+    'Hard R Originals',
+    'biker hats and beanies',
     'Flat Rate Panic',
-    'motorcycle shop game',
+    'motorcycle stunt game',
+    'dirt track racing game',
     'custom V-twin shop',
   ],
+  alternates: {
+    canonical: '/',
+  },
   openGraph: {
     type: 'website',
+    locale: 'en_US',
     siteName: 'Hard R Cycles',
     url: '/',
-    title: 'Hard R Cycles — Interactive 3D Motorcycle Shop & Flat Rate Panic',
+    title:
+      'Hard R Cycles — 3D Virtual Motorcycle Shop, Biker Apparel & Stunt Racing',
     description:
-      'Step onto the Hard R Cycles shop floor: shop biker apparel & Hard R Originals, earn repair-bay discount codes in Flat Rate Panic, and talk trash with the crew.',
+      'Step inside the 3D cartoon Hard R Cycles dealership: shop biker tees, hoodies, hats & Hard R Originals, wrench through Flat Rate Panic, tear up the Stunt Lot, and race Dirt Track & Laguna Seca.',
     images: [
       {
-        url: '/brand/og-card.png',
+        url: DEFAULT_OG_IMAGE_PATH,
         width: 1200,
         height: 630,
-        alt: 'Hard R Cycles — Interactive Motorcycle Shop',
+        alt: 'Hard R Cycles — 3D Virtual Motorcycle Shop, Biker Apparel & Stunt Lot',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Hard R Cycles — Interactive 3D Motorcycle Shop & Flat Rate Panic',
+    title:
+      'Hard R Cycles — 3D Virtual Motorcycle Shop, Biker Apparel & Stunt Racing',
     description:
-      'Walk the 3D cartoon Hard R Cycles floor, shop biker tees & Hard R Originals, and wrench through Flat Rate Panic.',
-    images: ['/brand/og-card.png'],
+      'Walk the 3D Hard R Cycles shop floor, grab biker tees & Hard R Originals, wrench in Flat Rate Panic, hit the Stunt Lot, and race 2 tracks.',
+    images: [DEFAULT_OG_IMAGE_PATH],
   },
   appleWebApp: {
     capable: true,
@@ -73,6 +73,13 @@ export const metadata: Metadata = {
   robots: {
     index: true,
     follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+      'max-video-preview': -1,
+    },
   },
 };
 

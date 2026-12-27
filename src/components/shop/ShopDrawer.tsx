@@ -313,6 +313,13 @@ function ProductCatalogCard({
                   Open Cart →
                 </button>
               ) : null}
+              <Link
+                href={`/shop/${encodeURIComponent(product.handle)}`}
+                onClick={() => useShopStore.getState().setOpenDrawer(null)}
+                className="rounded-xl border-2 border-black bg-zinc-100 px-2.5 py-1.5 text-[11px] font-black uppercase text-black hover:bg-amber-200"
+              >
+                Details
+              </Link>
             </div>
           </div>
         ) : (
@@ -327,17 +334,26 @@ function ProductCatalogCard({
                 </span>
               ))}
             </div>
-            {product.external_url ? (
-              <a
-                href={product.external_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2.5 inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-emerald-400 px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-emerald-300"
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              {product.external_url ? (
+                <a
+                  href={product.external_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border-2 border-black bg-emerald-400 px-3 py-1.5 text-xs font-black uppercase text-black shadow-[2px_2px_0px_#000] hover:bg-emerald-300"
+                >
+                  Buy on Shopify
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              ) : null}
+              <Link
+                href={`/shop/${encodeURIComponent(product.handle)}`}
+                onClick={() => useShopStore.getState().setOpenDrawer(null)}
+                className="rounded-xl border-2 border-black bg-zinc-100 px-2.5 py-1.5 text-[11px] font-black uppercase text-black hover:bg-amber-200"
               >
-                Buy on Shopify
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-              </a>
-            ) : null}
+                Details
+              </Link>
+            </div>
           </>
         )}
       </div>
@@ -1130,6 +1146,14 @@ export function ShopDrawer() {
                 aria-label="Checkout policies"
                 className="flex flex-wrap items-center justify-center gap-2.5 pt-1 text-[10px] font-black uppercase text-zinc-500"
               >
+                <Link
+                  href="/shop"
+                  onClick={() => useShopStore.getState().setOpenDrawer(null)}
+                  className="underline hover:text-black"
+                >
+                  Full Catalog
+                </Link>
+                <span>•</span>
                 <Link
                   href="/shipping-returns"
                   onClick={() => useShopStore.getState().setOpenDrawer(null)}

@@ -5,6 +5,15 @@ export const metadata: Metadata = {
   title: 'Shipping & Returns',
   description:
     'Shipping rates, fulfillment timelines, and return/replacement coverage for Hard R Cycles direct gear and MotophileUSA partner merch.',
+  alternates: {
+    canonical: '/shipping-returns',
+  },
+  openGraph: {
+    title: 'Shipping & Returns | Hard R Cycles',
+    description:
+      'Shipping rates, fulfillment timelines, and return/replacement coverage for Hard R Cycles direct gear and MotophileUSA partner merch.',
+    url: '/shipping-returns',
+  },
 };
 
 export default function ShippingReturnsPage() {

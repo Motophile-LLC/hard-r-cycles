@@ -5,6 +5,15 @@ export const metadata: Metadata = {
   title: 'Privacy Policy',
   description:
     'How Hard R Cycles handles browser storage, game leaderboard entries, Stripe payments, and shipping information.',
+  alternates: {
+    canonical: '/privacy',
+  },
+  openGraph: {
+    title: 'Privacy Policy | Hard R Cycles',
+    description:
+      'How Hard R Cycles handles browser storage, game leaderboard entries, Stripe payments, and shipping information.',
+    url: '/privacy',
+  },
 };
 
 export default function PrivacyPage() {

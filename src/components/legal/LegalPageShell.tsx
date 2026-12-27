@@ -45,13 +45,21 @@ export function LegalPageShell({
             </div>
           </div>
 
-          <Link
-            href="/"
-            className="flex min-h-12 items-center gap-1.5 rounded-2xl border-3 border-black bg-amber-300 px-4 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_#000] hover:bg-amber-200"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Shop Floor
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/shop"
+              className="flex min-h-12 items-center gap-1.5 rounded-2xl border-3 border-black bg-white px-4 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_#000] hover:bg-amber-100"
+            >
+              Merch Catalog
+            </Link>
+            <Link
+              href="/"
+              className="flex min-h-12 items-center gap-1.5 rounded-2xl border-3 border-black bg-amber-300 px-4 py-2 text-xs font-black uppercase text-black shadow-[4px_4px_0px_#000] hover:bg-amber-200"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to Shop Floor
+            </Link>
+          </div>
         </header>
 
         <nav

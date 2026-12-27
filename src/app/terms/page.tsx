@@ -5,6 +5,15 @@ export const metadata: Metadata = {
   title: 'Terms of Service',
   description:
     'Terms of service for Hard R Cycles 18+ interactive shop experience, partner storefront links, direct Stripe orders, and Flat Rate Panic rewards.',
+  alternates: {
+    canonical: '/terms',
+  },
+  openGraph: {
+    title: 'Terms of Service | Hard R Cycles',
+    description:
+      'Terms of service for Hard R Cycles 18+ interactive shop experience, partner storefront links, direct Stripe orders, and Flat Rate Panic rewards.',
+    url: '/terms',
+  },
 };
 
 export default function TermsPage() {

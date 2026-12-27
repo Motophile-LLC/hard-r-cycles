@@ -807,7 +807,7 @@ export function AdminSkitsTab({
         <div className="space-y-3 rounded-2xl border-3 border-black bg-white p-4 shadow-[4px_4px_0px_#000]">
           <h3 className="flex items-center gap-1.5 text-sm font-black uppercase text-black">
             <Share2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            Official-API Social Dispatch (4 Channels)
+            Official-API Social Dispatch (@HardRCycles)
           </h3>
 
           <div className="grid gap-2 sm:grid-cols-2">

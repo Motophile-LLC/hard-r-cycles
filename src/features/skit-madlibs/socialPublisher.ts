@@ -15,32 +15,40 @@ export interface OfficialChannelProfile {
 export const OFFICIAL_CHANNELS: Record<SocialChannelId, OfficialChannelProfile> = {
   hardrcycles: {
     channel: 'hardrcycles',
-    displayName: 'Hard R Cycles (Main)',
+    displayName: 'Hard R Cycles',
     handle: '@HardRCycles',
     defaultPlatform: 'youtube',
-    voiceNote: 'Main dealership showreel, episode drops & merch launches',
+    voiceNote: 'Single official brand account across YouTube, Instagram, TikTok, Facebook & X',
   },
+  // Legacy voice aliases kept for historical public.social_dispatch_queue rows;
+  // all live/dry-run dispatch routes through @HardRCycles.
   dick: {
     channel: 'dick',
     displayName: "Dick's Garage Counter",
-    handle: '@DickHardRCycles',
+    handle: '@HardRCycles',
     defaultPlatform: 'x',
-    voiceNote: 'Grumpy shop roasts, VIN counter cuts & buyer shoutouts',
+    voiceNote: 'Legacy alias — grumpy shop roasts posted on @HardRCycles',
   },
   v: {
     channel: 'v',
     displayName: "V's Showroom Floor",
-    handle: '@VHardRCycles',
+    handle: '@HardRCycles',
     defaultPlatform: 'instagram',
-    voiceNote: 'Apparel rack drops, Exclusive Circle selfies & episode clips',
+    voiceNote: 'Legacy alias — apparel drops & selfies posted on @HardRCycles',
   },
   scooter: {
     channel: 'scooter',
     displayName: "Scooter's Parts Shelf",
-    handle: '@ScooterHardRCycles',
+    handle: '@HardRCycles',
     defaultPlatform: 'tiktok',
-    voiceNote: 'Apprentice chaos, missing 10mm gags & Mad-Libs plugs',
+    voiceNote: 'Legacy alias — apprentice chaos posted on @HardRCycles',
   },
+};
+
+const BOOTH_DISPLAY_LABELS: Record<'scooter' | 'v' | 'dick', string> = {
+  scooter: "Scooter's Parts Shelf",
+  v: "V's Showroom Floor",
+  dick: "Dick's Garage Counter",
 };
 
 export interface SocialDraftItem {
@@ -88,29 +96,28 @@ export function buildOfficialSocialBatch(
   if (input.sourceType === 'selfie_winner') {
     const winner = input.selfieWinnerHandle?.trim() || '@Rider';
     const boothChar = input.selfieCharacter ?? 'scooter';
-    const boothChannel: SocialChannelId = boothChar;
+    const boothLabel = BOOTH_DISPLAY_LABELS[boothChar];
     const selfieLink = `${baseUrl}/?dept=selfies&character=${boothChar}&ref=${boothChar}`;
-    const mainLink = `${baseUrl}/?dept=selfies`;
 
     return [
       {
-        channel_handle: boothChannel,
-        platform: OFFICIAL_CHANNELS[boothChannel].defaultPlatform,
+        channel_handle: 'hardrcycles',
+        platform: 'instagram',
         deep_link_url: selfieLink,
         media_url: mediaUrl,
         caption: clampCaption(
-          `Congrats ${winner} on winning "${input.title}" in the ${OFFICIAL_CHANNELS[boothChannel].displayName} booth! CC ${OFFICIAL_CHANNELS.hardrcycles.handle} — snap yours in the 3D shop: ${selfieLink}`,
-          OFFICIAL_CHANNELS[boothChannel].defaultPlatform,
+          `New Shop Wall Selfie Winner: congrats ${winner} on taking "${input.title}" in the ${boothLabel} booth! Step onto the 3D floor & enter next cycle: ${selfieLink}`,
+          'instagram',
         ),
       },
       {
         channel_handle: 'hardrcycles',
-        platform: 'instagram',
-        deep_link_url: mainLink,
+        platform: 'x',
+        deep_link_url: selfieLink,
         media_url: mediaUrl,
         caption: clampCaption(
-          `New Shop Wall Selfie Winner crowned: ${winner} in ${OFFICIAL_CHANNELS[boothChannel].handle}'s booth! Step onto the floor & enter next cycle: ${mainLink}`,
-          'instagram',
+          `Congrats ${winner} on winning "${input.title}" in the ${boothLabel} booth! Snap yours in the 3D shop: ${selfieLink}`,
+          'x',
         ),
       },
     ];
@@ -124,54 +131,54 @@ export function buildOfficialSocialBatch(
     ? `dept=apparel&drop=${encodeURIComponent(input.dropSku)}`
     : 'dept=skit';
 
-  const deepLinks: Record<SocialChannelId, string> = {
-    hardrcycles: `${baseUrl}/?${dropQuery}`,
-    dick: `${baseUrl}/?dept=skit&ref=dick`,
-    v: input.dropSku
+  const deepLinks = {
+    youtube: `${baseUrl}/?${dropQuery}`,
+    instagram: input.dropSku
       ? `${baseUrl}/?dept=apparel&drop=${encodeURIComponent(input.dropSku)}&ref=v`
       : `${baseUrl}/?dept=apparel&ref=v`,
-    scooter: `${baseUrl}/?dept=skit&ref=scooter`,
+    tiktok: `${baseUrl}/?dept=skit&ref=scooter`,
+    x: `${baseUrl}/?dept=skit&ref=dick`,
   };
 
   return [
     {
       channel_handle: 'hardrcycles',
       platform: 'youtube',
-      deep_link_url: deepLinks.hardrcycles,
+      deep_link_url: deepLinks.youtube,
       media_url: mediaUrl,
       caption: clampCaption(
-        `NEW EPISODE: "${input.title}" — ${writersText}! ${input.summary} Watch on Shop TV & write next week's skit (feat. @DickHardRCycles @VHardRCycles @ScooterHardRCycles): ${deepLinks.hardrcycles}`,
+        `NEW EPISODE: "${input.title}" — ${writersText}! ${input.summary} Watch on Shop TV & write next week's skit with Dick, V & Scooter: ${deepLinks.youtube}`,
         'youtube',
       ),
     },
     {
-      channel_handle: 'dick',
-      platform: 'x',
-      deep_link_url: deepLinks.dick,
-      media_url: mediaUrl,
-      caption: clampCaption(
-        `"${input.title}" is live. ${writersText} somehow made it past HR. Write next week's gag or quit loitering: ${deepLinks.dick}`,
-        'x',
-      ),
-    },
-    {
-      channel_handle: 'v',
+      channel_handle: 'hardrcycles',
       platform: 'instagram',
-      deep_link_url: deepLinks.v,
+      deep_link_url: deepLinks.instagram,
       media_url: mediaUrl,
       caption: clampCaption(
-        `Fresh episode premiere: "${input.title}" (${writersText}). Walk the 3D showroom racks & Shop TV with @HardRCycles: ${deepLinks.v}`,
+        `Fresh episode premiere: "${input.title}" (${writersText}). Walk the 3D showroom racks & Shop TV with Dick, V & Scooter: ${deepLinks.instagram}`,
         'instagram',
       ),
     },
     {
-      channel_handle: 'scooter',
+      channel_handle: 'hardrcycles',
       platform: 'tiktok',
-      deep_link_url: deepLinks.scooter,
+      deep_link_url: deepLinks.tiktok,
       media_url: mediaUrl,
       caption: clampCaption(
-        `*POP!* We turned ${writersText}'s jokes into "${input.title}"! Tag @HardRCycles and help write next week's episode on Shop TV: ${deepLinks.scooter}`,
+        `*POP!* We turned ${writersText}'s jokes into "${input.title}"! Help Scooter, Dick & V write next week's episode on Shop TV: ${deepLinks.tiktok}`,
         'tiktok',
+      ),
+    },
+    {
+      channel_handle: 'hardrcycles',
+      platform: 'x',
+      deep_link_url: deepLinks.x,
+      media_url: mediaUrl,
+      caption: clampCaption(
+        `"${input.title}" is live. ${writersText} somehow made it past HR. Write next week's gag or quit loitering: ${deepLinks.x}`,
+        'x',
       ),
     },
   ];
@@ -219,7 +226,7 @@ export async function executeOfficialSocialDispatch(
       results.push({
         item,
         status: 'dry_run_ok',
-        external_post_id: `dryrun-${item.channel_handle}-${Date.now().toString(36)}`,
+        external_post_id: `dryrun-${item.channel_handle}-${item.platform}-${Date.now().toString(36)}`,
         provider_response: {
           mode: 'dry_run',
           validated: true,

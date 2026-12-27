@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { ArrowLeft, ExternalLink, Video } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -7,6 +8,11 @@ import { getSupabaseClient } from '@/lib/supabaseClient';
 import type { ShopProduct } from '@/types/shop';
 
 export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'Admin Console',
+  robots: { index: false, follow: false },
+};
 
 async function loadAdminProducts(): Promise<{
   source: 'supabase' | 'local';
