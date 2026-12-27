@@ -85,6 +85,9 @@ export default async function HomePage() {
               </Link>
             </li>
             <li>
+              <Link href="/about">About Hard R Cycles &amp; FAQ</Link>
+            </li>
+            <li>
               <Link href="/shipping-returns">Shipping &amp; Returns</Link>
             </li>
             <li>

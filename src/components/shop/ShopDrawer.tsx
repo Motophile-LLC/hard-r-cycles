@@ -1155,6 +1155,14 @@ export function ShopDrawer() {
                 </Link>
                 <span>•</span>
                 <Link
+                  href="/about"
+                  onClick={() => useShopStore.getState().setOpenDrawer(null)}
+                  className="underline hover:text-black"
+                >
+                  About &amp; FAQ
+                </Link>
+                <span>•</span>
+                <Link
                   href="/shipping-returns"
                   onClick={() => useShopStore.getState().setOpenDrawer(null)}
                   className="underline hover:text-black"

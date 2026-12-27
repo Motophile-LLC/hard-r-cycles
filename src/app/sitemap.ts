@@ -35,6 +35,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     },
     ...productEntries,
     {
+      url: `${origin}/about`,
+      lastModified,
+      changeFrequency: 'monthly',
+      priority: 0.7,
+    },
+    {
       url: `${origin}/shipping-returns`,
       lastModified,
       changeFrequency: 'monthly',

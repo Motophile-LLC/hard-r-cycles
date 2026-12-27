@@ -329,6 +329,9 @@ export default async function ShopCatalogPage({
             <Link href="/" className="hover:text-red-700 hover:underline">
               3D Shop Floor
             </Link>
+            <Link href="/about" className="hover:text-red-700 hover:underline">
+              About &amp; FAQ
+            </Link>
             <Link
               href="/shipping-returns"
               className="hover:text-red-700 hover:underline"

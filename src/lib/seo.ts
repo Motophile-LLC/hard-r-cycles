@@ -341,3 +341,88 @@ export function buildProductJsonLd(product: ShopProduct) {
     ],
   };
 }
+
+export const ABOUT_FAQS: ReadonlyArray<{ question: string; answer: string }> = [
+  {
+    question: 'What is Hard R Cycles?',
+    answer:
+      'Hard R Cycles is an interactive 3D cartoon virtual motorcycle dealership, biker apparel storefront, and browser racing arcade starring the Hard R Toons crew (V, Dick, and Scooter). Visitors can walk the dealership floor, shop Hard R Originals and USA-made MotophileUSA apparel, wrench in the Flat Rate Panic service bays, tear up the Back Stunt Lot, and race two tracks: Flat Track and Laguna Seca.',
+  },
+  {
+    question: 'Is the 3D shop and racing game free to play?',
+    answer:
+      'Yes. Exploring the 3D dealership floor, wrenching through Flat Rate Panic repair orders, riding the Back Stunt Lot, and racing Flat Track and Laguna Seca are all free to play directly in desktop and mobile web browsers with no download required.',
+  },
+  {
+    question: 'How do I earn merch discounts in Flat Rate Panic?',
+    answer:
+      'Complete shift repair orders inside the Flat Rate Panic service bays with high efficiency to unlock single-use Stripe discount codes for direct Hard R Originals gear: 5% off at 90%+ efficiency, 10% off at 110%+, and 15% off at 130%+.',
+  },
+  {
+    question:
+      'What is the difference between Hard R Originals and MotophileUSA items?',
+    answer:
+      'Hard R Originals are direct shop-stocked DIY items and made-to-order Printful drops billed through Stripe Checkout on www.hardrcycles.com. Items labeled Buy on Shopify are USA & Union Made heavyweight partner apparel fulfilled through MotophileUSA.com.',
+  },
+  {
+    question: 'How do shipping and returns work?',
+    answer:
+      'Shop-stocked DIY orders ship for a flat $9.95 USD rate under $125 or FREE at $125+ within 2–4 business days. Made-to-order Printful items calculate live carrier shipping rates at checkout and typically ship within 3–7 business days. If a direct Hard R Originals item arrives damaged, misprinted, or wrong, reply to your Stripe receipt within 14 days of delivery for a replacement or full refund.',
+  },
+  {
+    question: 'Does Hard R Cycles work on phones?',
+    answer:
+      'Yes. Hard R Cycles supports mobile Safari and Chrome with touch controls, a compact landscape HUD, and standalone Home Screen PWA installation.',
+  },
+  {
+    question: 'How can I contact Hard R Cycles?',
+    answer:
+      'Email info@hardrcycles.com or reply directly to your Stripe order receipt for order support. Official social accounts are @HardRCycles on YouTube, Instagram, and Facebook, and @hard.r.cycles on TikTok and Lemon8.',
+  },
+];
+
+export function buildAboutJsonLd() {
+  const origin = getSiteOrigin();
+  const aboutUrl = `${origin}/about`;
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'AboutPage',
+        name: `About ${BRAND_NAME} & FAQ`,
+        url: aboutUrl,
+        isPartOf: { '@id': `${origin}/#website` },
+        about: { '@id': `${origin}/#organization` },
+      },
+      {
+        '@type': 'FAQPage',
+        mainEntity: ABOUT_FAQS.map((item) => ({
+          '@type': 'Question',
+          name: item.question,
+          acceptedAnswer: {
+            '@type': 'Answer',
+            text: item.answer,
+          },
+        })),
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          {
+            '@type': 'ListItem',
+            position: 1,
+            name: 'Home',
+            item: origin,
+          },
+          {
+            '@type': 'ListItem',
+            position: 2,
+            name: 'About & FAQ',
+            item: aboutUrl,
+          },
+        ],
+      },
+    ],
+  };
+}
