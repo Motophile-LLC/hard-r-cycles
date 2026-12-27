@@ -1,6 +1,6 @@
 import type { RackSlot, ShopProduct } from '@/types/shop';
 
-export const PRODUCTION_SITE_URL = 'https://hardrcycles.com';
+export const PRODUCTION_SITE_URL = 'https://www.hardrcycles.com';
 export const BRAND_NAME = 'Hard R Cycles';
 export const BRAND_EMAIL = 'info@hardrcycles.com';
 
@@ -18,7 +18,12 @@ export function getSiteUrl(): URL {
   const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
   if (raw) {
     try {
-      return new URL(raw);
+      const parsed = new URL(raw);
+      if (parsed.hostname.toLowerCase() === 'hardrcycles.com') {
+        parsed.protocol = 'https:';
+        parsed.hostname = 'www.hardrcycles.com';
+      }
+      return parsed;
     } catch {
       // Fallback to production canonical domain when env var is malformed
     }
