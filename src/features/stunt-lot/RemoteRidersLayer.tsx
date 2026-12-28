@@ -13,6 +13,7 @@ import {
   type CharacterPoseState,
 } from '@/data/modelRegistry';
 import { CartoonTireSmoke, type SmokeSurfaceKind } from './CartoonTireSmoke';
+import { DirtTrackRoost } from './DirtTrackRoost';
 import { remoteRidersMap } from './stuntMultiplayer';
 import { useStuntStore, type RemotePeerMeta } from './useStuntStore';
 
@@ -231,15 +232,25 @@ function RemoteRiderBike({
         <RemoteRiderNameTag handle={peer.handle} />
       </group>
 
-      <CartoonTireSmoke
-        emitterPosRef={rearTirePosRef}
-        exitDirRef={smokeExitDirRef}
-        activeRef={smokeActiveRef}
-        clearKey={clearKey}
-        surfaceKind={surfaceKind}
-        count={28}
-        spawnInterval={0.04}
-      />
+      {surfaceKind === 'dirt' ? (
+        <DirtTrackRoost
+          emitterPosRef={rearTirePosRef}
+          exitDirRef={smokeExitDirRef}
+          activeRef={smokeActiveRef}
+          clearKey={clearKey}
+          tier="remote"
+        />
+      ) : (
+        <CartoonTireSmoke
+          emitterPosRef={rearTirePosRef}
+          exitDirRef={smokeExitDirRef}
+          activeRef={smokeActiveRef}
+          clearKey={clearKey}
+          surfaceKind={surfaceKind}
+          count={28}
+          spawnInterval={0.04}
+        />
+      )}
     </>
   );
 }

@@ -15,6 +15,7 @@ import {
 } from '@/data/modelRegistry';
 import { getStuntBailRoastBark } from '@/data/staffDialogue';
 import { CartoonTireSmoke } from './CartoonTireSmoke';
+import { DirtTrackRoost } from './DirtTrackRoost';
 import { stuntAudio } from './stuntAudioEngine';
 import {
   detectNearbyStuntCamModule,
@@ -46,6 +47,73 @@ const BURNOUT_PIT_RADIUS = 3.8;
 const DRIFT_CAR_CENTER = new THREE.Vector2(26, -38);
 const DRIFT_CAR_ORBIT_RADIUS = 11.5;
 
+function buildDirtRutTexture(): THREE.CanvasTexture {
+  const w = 64;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    const imgData = ctx.createImageData(w, h);
+    const px = imgData.data;
+
+    let seed = 918273;
+    const rand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+
+    for (let y = 0; y < h; y++) {
+      const v = y / (h - 1);
+      // Soft feathered front/back ends so adjacent rut decals blend smoothly
+      const endFade = Math.sin(v * Math.PI);
+      const endAlpha = Math.pow(endFade, 0.55);
+      for (let x = 0; x < w; x++) {
+        const u = (x / (w - 1)) * 2 - 1; // -1..1 across rut width
+        const absU = Math.abs(u);
+        const grit = (rand() - 0.5) * 0.25;
+
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let a = 0;
+
+        if (absU < 0.52) {
+          // Dark damp carved center trough
+          const t = absU / 0.52;
+          r = 44 + t * 22 + grit * 26;
+          g = 23 + t * 14 + grit * 16;
+          b = 11 + t * 8 + grit * 10;
+          a = (0.86 - t * 0.22) * endAlpha;
+        } else if (absU < 0.96) {
+          // Displaced lighter clay ridges flanking the carved rut
+          const t = (absU - 0.52) / 0.44;
+          const ridge = Math.sin(t * Math.PI);
+          r = 155 + grit * 30;
+          g = 99 + grit * 22;
+          b = 56 + grit * 16;
+          a = ridge * 0.46 * endAlpha;
+        }
+
+        const idx = (y * w + x) * 4;
+        px[idx] = Math.max(0, Math.min(255, Math.round(r)));
+        px[idx + 1] = Math.max(0, Math.min(255, Math.round(g)));
+        px[idx + 2] = Math.max(0, Math.min(255, Math.round(b)));
+        px[idx + 3] = Math.max(0, Math.min(255, Math.round(a * 255)));
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function SkidMarkTrail({
   skidPosRef,
   skidNormalRef,
@@ -53,6 +121,7 @@ function SkidMarkTrail({
   activeRef,
   clearKey,
   color = '#121215',
+  surfaceKind = 'asphalt',
 }: {
   skidPosRef: React.MutableRefObject<THREE.Vector3>;
   skidNormalRef: React.MutableRefObject<THREE.Vector3>;
@@ -60,7 +129,11 @@ function SkidMarkTrail({
   activeRef: React.MutableRefObject<boolean>;
   clearKey: string;
   color?: string;
+  surfaceKind?: 'asphalt' | 'dirt' | 'gp_tarmac';
 }) {
+  const isDirt = surfaceKind === 'dirt';
+  const markLife = isDirt ? 9.5 : 7.5;
+  const fadeStart = isDirt ? 7.0 : 5.5;
   const count = 150;
   const meshRef = useRef<THREE.InstancedMesh>(null);
   const marksRef = useRef(
@@ -69,19 +142,25 @@ function SkidMarkTrail({
       up: new THREE.Vector3(0, 1, 0),
       fwd: new THREE.Vector3(0, 0, 1),
       age: 99,
-      life: 7.5,
+      life: markLife,
     })),
   );
   const cursorRef = useRef(0);
   const lastSpawnPosRef = useRef(new THREE.Vector3(9999, 9999, 9999));
 
   const geometry = useMemo(() => {
-    const geo = new THREE.PlaneGeometry(0.30, 0.95);
+    const geo = new THREE.PlaneGeometry(isDirt ? 0.4 : 0.3, isDirt ? 1.05 : 0.95);
     geo.rotateX(-Math.PI / 2);
     return geo;
-  }, []);
+  }, [isDirt]);
+
+  const dirtRutTex = useMemo(() => (isDirt ? buildDirtRutTexture() : null), [isDirt]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
+  useEffect(() => {
+    if (!dirtRutTex) return undefined;
+    return () => dirtRutTex.dispose();
+  }, [dirtRutTex]);
 
   const scratchMat = useMemo(() => new THREE.Matrix4(), []);
   const scratchRight = useMemo(() => new THREE.Vector3(), []);
@@ -130,7 +209,7 @@ function SkidMarkTrail({
           m.fwd.normalize();
         }
         m.age = 0;
-        m.life = 7.5;
+        m.life = markLife;
         lastSpawnPosRef.current.copy(skidPosRef.current);
       }
     }
@@ -142,7 +221,7 @@ function SkidMarkTrail({
         scratchMat.compose(scratchHidden, scratchQuat.identity(), scratchTiny);
         inst.setMatrixAt(i, scratchMat);
       } else {
-        const fade = m.age <= 5.5 ? 1 : Math.max(0, 1 - (m.age - 5.5) / 2.0);
+        const fade = m.age <= fadeStart ? 1 : Math.max(0, 1 - (m.age - fadeStart) / (m.life - fadeStart));
         scratchUp.copy(m.up);
         scratchFwd.copy(m.fwd);
         scratchRight.crossVectors(scratchUp, scratchFwd).normalize();
@@ -164,9 +243,10 @@ function SkidMarkTrail({
       frustumCulled={false}
     >
       <meshBasicMaterial
-        color={color}
+        color={isDirt ? '#ffffff' : color}
+        map={dirtRutTex ?? undefined}
         transparent
-        opacity={0.72}
+        opacity={isDirt ? 0.85 : 0.72}
         depthWrite={false}
         polygonOffset
         polygonOffsetFactor={-2}
@@ -235,6 +315,7 @@ export function StuntBikeController() {
   );
   const smokeExitDirRef = useRef(new THREE.Vector3(0, 0.2, 1));
   const smokeActiveRef = useRef(false);
+  const roostIntensityRef = useRef(0);
   const skidPosRef = useRef(
     new THREE.Vector3(arenaCfg.spawnPos[0], arenaCfg.spawnPos[1], arenaCfg.spawnPos[2] + 0.8),
   );
@@ -313,6 +394,7 @@ export function StuntBikeController() {
     driftSlipRadRef.current = 0;
     smoothedSteerRef.current = 0;
     smokeActiveRef.current = false;
+    roostIntensityRef.current = 0;
     skidActiveRef.current = false;
     qpStateRef.current = null;
     kickerLaunchCooldownRef.current = 0;
@@ -369,6 +451,7 @@ export function StuntBikeController() {
     driftSlipRadRef.current = 0;
     smoothedSteerRef.current = 0;
     smokeActiveRef.current = false;
+    roostIntensityRef.current = 0;
     skidActiveRef.current = false;
     qpStateRef.current = null;
     kickerLaunchCooldownRef.current = 0;
@@ -534,6 +617,7 @@ export function StuntBikeController() {
     if (store.isBailed) {
       bailTimerRef.current -= dt;
       smokeActiveRef.current = false;
+      roostIntensityRef.current = 0;
       if (bailTimerRef.current <= 0) {
         pitchRef.current = 0;
         rollRef.current = 0;
@@ -649,6 +733,7 @@ export function StuntBikeController() {
     if (qp && isStuntLot && !store.isBailed) {
       qpActive = true;
       smokeActiveRef.current = false;
+      roostIntensityRef.current = 0;
       skidActiveRef.current = false;
 
       if (qp.phase === 'climb') {
@@ -893,6 +978,7 @@ export function StuntBikeController() {
           dt * 6,
         );
         smokeActiveRef.current = true;
+        roostIntensityRef.current = 1.0;
       } else if (burnoutHeld || dirtAutoSlide) {
         // All-in-one rolling powerslide drift (slower & tighter in Stunt Lot for orbiting the Ranger Tremor!)
         isPowersliding = true;
@@ -940,6 +1026,11 @@ export function StuntBikeController() {
         driftSlipRadRef.current = THREE.MathUtils.clamp(slip, -1.25, 1.25);
         speedRef.current = nextFwd;
         smokeActiveRef.current = true;
+        roostIntensityRef.current = THREE.MathUtils.clamp(
+          0.72 + Math.abs(driftSlipRadRef.current) * 0.45,
+          0.72,
+          1.0,
+        );
       } else {
         // Normal grip riding + slow-crawl / balance-point wheelie assist
         const minSteerStrength = wheelieToggled ? 0.45 : 0.28;
@@ -1022,6 +1113,17 @@ export function StuntBikeController() {
         // Rubber-chirp smoke & skid marks on hard launch holeshot
         hardLaunchSpin = throttle > 0.7 && curSpeed > 0.6 && curSpeed < 6.0;
         smokeActiveRef.current = hardLaunchSpin;
+        if (hardLaunchSpin) {
+          roostIntensityRef.current = 0.88;
+        } else if (isFlatTrack && throttle > 0.45 && curSpeed > 2.2) {
+          roostIntensityRef.current = THREE.MathUtils.clamp(
+            0.26 + (throttle - 0.45) * 0.58,
+            0.26,
+            0.58,
+          );
+        } else {
+          roostIntensityRef.current = 0;
+        }
 
         const latGrip = isLaguna ? 13.0 : isFlatTrack ? 7.5 : 11.0;
         const nextRight = curRight * Math.exp(-latGrip * dt);
@@ -1152,6 +1254,7 @@ export function StuntBikeController() {
       );
     } else {
       smokeActiveRef.current = false;
+      roostIntensityRef.current = 0;
       driftSlipRadRef.current = THREE.MathUtils.lerp(driftSlipRadRef.current, 0, Math.min(1, dt * 6));
       if (isStuntLot) {
         const velPitch = THREE.MathUtils.clamp(
@@ -1376,11 +1479,22 @@ export function StuntBikeController() {
         if (bumpMult) driftMultCooldownRef.current = 1.6;
         store.addComboPoints(
           nearCar ? 145 : 75,
-          nearCar ? 'TREMOR DRIFT ORBIT 2X!' : 'POWERSLIDE DRIFT!',
+          isFlatTrack
+            ? 'DIRT BROADSIDE!'
+            : nearCar
+              ? 'TREMOR DRIFT ORBIT 2X!'
+              : 'POWERSLIDE DRIFT!',
           bumpMult,
         );
       } else if (isDonutBurnout) {
-        store.addComboPoints(inPit ? 120 : 55, inPit ? 'BURNOUT PIT DONUT 2X!' : 'TIRE SMOKE BURNOUT');
+        store.addComboPoints(
+          inPit ? 120 : 55,
+          isFlatTrack
+            ? 'DIRT ROOST DONUT!'
+            : inPit
+              ? 'BURNOUT PIT DONUT 2X!'
+              : 'TIRE SMOKE BURNOUT',
+        );
       } else if (airborne && airTimeRef.current > 0.35) {
         store.addComboPoints(40, 'BIG AIR!');
       } else if (!airborne && store.activeComboPoints > 0 && pitchDegSafe(wheelieDeg)) {
@@ -1668,15 +1782,26 @@ export function StuntBikeController() {
         </group>
       </RigidBody>
 
-      <CartoonTireSmoke
-        emitterPosRef={rearTireWorldRef}
-        exitDirRef={smokeExitDirRef}
-        activeRef={smokeActiveRef}
-        clearKey={`${arenaId}-${resetNonce}`}
-        surfaceKind={arenaCfg.surfaceKind}
-        count={72}
-        spawnInterval={0.022}
-      />
+      {arenaCfg.surfaceKind === 'dirt' ? (
+        <DirtTrackRoost
+          emitterPosRef={rearTireWorldRef}
+          exitDirRef={smokeExitDirRef}
+          activeRef={smokeActiveRef}
+          intensityRef={roostIntensityRef}
+          clearKey={`${arenaId}-${resetNonce}`}
+          tier="player"
+        />
+      ) : (
+        <CartoonTireSmoke
+          emitterPosRef={rearTireWorldRef}
+          exitDirRef={smokeExitDirRef}
+          activeRef={smokeActiveRef}
+          clearKey={`${arenaId}-${resetNonce}`}
+          surfaceKind={arenaCfg.surfaceKind}
+          count={72}
+          spawnInterval={0.022}
+        />
+      )}
       <SkidMarkTrail
         skidPosRef={skidPosRef}
         skidNormalRef={skidNormalRef}
@@ -1684,6 +1809,7 @@ export function StuntBikeController() {
         activeRef={skidActiveRef}
         clearKey={`${arenaId}-${resetNonce}`}
         color={arenaId === 'flat_track' ? '#4a2e19' : '#121215'}
+        surfaceKind={arenaCfg.surfaceKind}
       />
     </>
   );

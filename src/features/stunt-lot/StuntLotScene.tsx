@@ -22,6 +22,7 @@ import {
 import { buildBatchedStaticScene } from '@/utils/batchStaticScene';
 import { applyHardRCelMaterial } from '@/utils/celShader';
 import { RemoteRidersLayer } from './RemoteRidersLayer';
+import { upgradeFlatTrackSurfaces } from './flatTrackDirtMaterial';
 import { StuntBikeController } from './StuntBikeController';
 import { StuntCameraModulesLayer } from './StuntCameraModulesLayer';
 import { StuntMultiplayerBridge } from './stuntMultiplayer';
@@ -556,6 +557,8 @@ const TRACK_COLLIDER_SUBSTRINGS = [
 
 function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
   const gltf = useGLTF(glbPath);
+  const gl = useThree((s) => s.gl);
+  const maxAnisotropy = Math.min(8, gl.capabilities.getMaxAnisotropy());
 
   const batched = useMemo(() => {
     const copy = gltf.scene.clone(true);
@@ -563,12 +566,20 @@ function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
     copy.rotation.set(0, 0, 0);
     copy.scale.set(1, 1, 1);
 
+    const dirtUpgrade =
+      glbPath === FLAT_TRACK_ENV_GLB
+        ? upgradeFlatTrackSurfaces(copy, maxAnisotropy)
+        : null;
+    const preserveMaterialNames = dirtUpgrade
+      ? new Set([...TRACK_PRESERVE_EMISSIVE, ...dirtUpgrade.preserveMaterialNames])
+      : TRACK_PRESERVE_EMISSIVE;
+
     const cleanupCel = applyHardRCelMaterial(copy, {
       addEdgeOutlines: true,
       edgeThresholdAngle: 34,
       castShadow: true,
       receiveShadow: true,
-      preserveMaterialNames: TRACK_PRESERVE_EMISSIVE,
+      preserveMaterialNames,
       skipEdgeSubstrings: TRACK_SKIP_EDGE_SUBSTRINGS,
       materialColorOverrides: TRACK_ENV_MATERIAL_COLORS,
     });
@@ -608,9 +619,10 @@ function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
       dispose: () => {
         result.dispose();
         cleanupCel();
+        dirtUpgrade?.dispose();
       },
     };
-  }, [gltf.scene]);
+  }, [gltf.scene, glbPath, maxAnisotropy]);
 
   useEffect(() => {
     return () => batched.dispose();
