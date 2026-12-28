@@ -130,3 +130,10 @@ Custom cel-shaded 3D props in `ShopCustomProps3D.tsx` / `ShopTvProp3D.tsx` / `Sh
 - [x] **Stunt Lot oil drums, wood pallets & steel dumpster** — *Live via `ClonedEnvTrellisProp` attached to Rapier `RigidBody`s in `StuntLotScene.tsx` (duplicates hidden).*
 - [x] **Concrete Jersey barrier divider** — **LIVE in `public/models/props/concrete_divider.glb`** (`2.80×1.17×0.84 m`, `18,550` tris, normalized uncompressed GLB, 2D sheet via Tripo `banana_pro` 15 credits, 3D model `01a2ae88-db11-74be-b494-a5e50998af03` via Tripo Studio `HD v3.1`, wired into all 12 Stunt Lot spots replacing `env_jersey_*`).
 - [ ] **Retro upright arcade cabinet** (*Flat Rate Panic* inside the bay)
+
+### Track Foliage / Forest Kit (GPU-Instanced across All 3 Arenas via `TrackForestLayer.tsx`)
+Sheets: `blender/imports/prop_concept_sheets/tree_*_sheet.png` | Crops: `blender/imports/tripo_multiview_crops/tree_*/` | Placements: `src/features/stunt-lot/trackForestData.ts` (`402` Nashville GP, `220` 1/4-Mile Dirt Track, `85` Back Stunt Lot)
+- [x] **Tennessee White Oak** — **LIVE in `public/models/props/tree_tennessee_oak.glb`** (`12.75×10.50×12.84 m`, `4,436` tris, `482,632` B, Tripo Studio `HD v3.1` PBR OFF 2K, model `01a2bafa-174a-7dec-bdc6-f213ea0b85f2`)
+- [x] **Tall Southern Pine** — **LIVE in `public/models/props/tree_southern_pine.glb`** (`8.29×13.50×8.50 m`, `4,464` tris, `476,272` B, Tripo Studio `HD v3.1` PBR OFF 2K, model `01a2bafa-ed50-7e6c-a891-17d75bdee13d`)
+- [x] **Golden-Hour Autumn Maple** — **LIVE in `public/models/props/tree_autumn_maple.glb`** (`9.79×9.00×10.80 m`, `4,404` tris, `492,648` B, Tripo Studio `HD v3.1` PBR OFF 2K, model `01a2bafb-3098-7ecd-aaae-87ca570d7cdf`)
+- [x] **Low Understory Shrub / Woodland Bush** — **LIVE in `public/models/props/tree_understory_bush.glb`** (`5.54×2.60×5.51 m`, `2,990` tris, `359,348` B, Tripo Studio `HD v3.1` PBR OFF 2K, model `01a2bafb-4391-707a-b8b9-ba98545fb250`)

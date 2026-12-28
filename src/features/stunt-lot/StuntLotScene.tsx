@@ -27,6 +27,7 @@ import { StuntBikeController } from './StuntBikeController';
 import { StuntCameraModulesLayer } from './StuntCameraModulesLayer';
 import { StuntMultiplayerBridge } from './stuntMultiplayer';
 import { StuntClipCaptureRig } from './stuntVirtualCamera';
+import { preloadTrackForestModels, TrackForestLayer } from './TrackForestLayer';
 import { TyPaceSetterAI } from './TyPaceSetterAI';
 import { useStuntStore } from './useStuntStore';
 import { useCoarsePointer } from '@/utils/useCoarsePointer';
@@ -863,6 +864,18 @@ function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
     copy.rotation.set(0, 0, 0);
     copy.scale.set(1, 1, 1);
 
+    if (glbPath === LAGUNA_SECA_ENV_GLB) {
+      copy.traverse((obj) => {
+        if (
+          obj.name &&
+          (obj.name.startsWith('ls_tree_trunk_') || obj.name.startsWith('ls_tree_canopy_'))
+        ) {
+          obj.visible = false;
+          obj.raycast = () => null;
+        }
+      });
+    }
+
     const dirtUpgrade =
       glbPath === FLAT_TRACK_ENV_GLB
         ? upgradeFlatTrackSurfaces(copy, maxAnisotropy)
@@ -1065,6 +1078,7 @@ export function StuntLotScene() {
   useEffect(() => {
     preloadBikeModel(bikeId);
     preloadCharacterModel(characterId);
+    preloadTrackForestModels();
     useGLTF.preload(arenaCfg.glbPath);
     if (arenaId === 'stunt_lot') {
       preloadCharacterModel('ty');
@@ -1130,6 +1144,12 @@ export function StuntLotScene() {
           <DriftCarTargetRing />
         </>
       ) : null}
+
+      <ModelErrorBoundary modelId="track_forest" modelKind="prop" fallback={null}>
+        <Suspense fallback={null}>
+          <TrackForestLayer arenaId={arenaId} />
+        </Suspense>
+      </ModelErrorBoundary>
 
       <Physics key={`physics-${arenaId}`} gravity={[0, -13.25, 0]}>
         {arenaId === 'flat_track' ? (
