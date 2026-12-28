@@ -18,6 +18,8 @@ import { CartoonTireSmoke } from './CartoonTireSmoke';
 import { DirtTrackRoost } from './DirtTrackRoost';
 import { stuntAudio } from './stuntAudioEngine';
 import {
+  computeRiderSeatFocus,
+  computeWheelieDollyZ,
   detectNearbyStuntCamModule,
   STUNT_CAMERA_MODULE_MAP,
 } from './stuntCameraModules';
@@ -365,6 +367,7 @@ export function StuntBikeController() {
   const camGoalPosRef = useRef(new THREE.Vector3());
   const camGoalLookRef = useRef(new THREE.Vector3());
   const interpPosRef = useRef(new THREE.Vector3());
+  const riderFocusRef = useRef(new THREE.Vector3());
 
   useEffect(() => {
     resetStuntControls();
@@ -404,14 +407,23 @@ export function StuntBikeController() {
       body.setLinvel({ x: 0, y: 0, z: 0 }, true);
       body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     }
+    localRiderPose.x = tp[0];
+    localRiderPose.y = tp[1];
+    localRiderPose.z = tp[2];
+    localRiderPose.yaw = tpYaw;
+    localRiderPose.pitch = 0;
+    localRiderPose.roll = 0;
+    localRiderPose.speed = 0;
+    localRiderPose.airborne = false;
+    localRiderPose.bailed = false;
     const activeId = useStuntStore.getState().activeCamModuleId;
     if (useStuntStore.getState().cameraMode === 'module' && activeId && activeId !== 'custom_tripod') {
       const mCfg = STUNT_CAMERA_MODULE_MAP[activeId];
       const zInit = mCfg.dollyZRange
-        ? THREE.MathUtils.clamp(tp[2] - 2.6, mCfg.dollyZRange[0], mCfg.dollyZRange[1])
+        ? computeWheelieDollyZ(tp[2], tpYaw, mCfg.dollyZRange)
         : mCfg.tripodPos[2];
       camPosSmoothRef.current.set(mCfg.tripodPos[0], mCfg.tripodPos[1] + mCfg.camHeight, zInit);
-      camLookSmoothRef.current.set(tp[0], tp[1] + 1.05, tp[2]);
+      camLookSmoothRef.current.set(tp[0], tp[1] + 1.15, tp[2]);
     } else {
       const cfx = Math.sin(tpYaw);
       const cfz = Math.cos(tpYaw);
@@ -1590,8 +1602,28 @@ export function StuntBikeController() {
     const subjY = directorTarget ? directorTarget.pose.y : visY;
     const subjZ = directorTarget ? directorTarget.pose.z : visZ;
     const subjYaw = directorTarget ? directorTarget.pose.yaw : yawRef.current;
+    const subjPitch = directorTarget
+      ? directorTarget.pose.pitch
+      : pitchRef.current + surfacePitchRef.current;
+    const subjBailed = directorTarget ? directorTarget.pose.bailed : store.isBailed;
     const subjSpeed = directorTarget ? directorTarget.pose.speed : speedRef.current;
     const subjAir = directorTarget ? directorTarget.pose.airborne : airborne;
+    const subjWheelbase = directorTarget
+      ? BIKE_MODELS[directorTarget.bikeId].wheelbase
+      : bikeStats.wheelbase;
+
+    const focus = computeRiderSeatFocus(
+      subjX,
+      subjY,
+      subjZ,
+      subjYaw,
+      subjPitch,
+      subjAir,
+      subjBailed,
+      subjWheelbase,
+      riderFocusRef.current,
+    );
+    const isViewportPortrait = state.size.width < state.size.height;
 
     // Camera follow modes: Chase | Close | Cinema | Curated / Custom Tripod Module
     if (shakeTimerRef.current > 0) {
@@ -1613,39 +1645,44 @@ export function StuntBikeController() {
         desiredCamX = tx;
         desiredCamY = ty + 1.25;
         desiredCamZ = tz;
-        desiredLookX = subjX;
-        desiredLookY = subjY + 1.05;
-        desiredLookZ = subjZ;
+        desiredLookX = focus.x;
+        desiredLookY = focus.y;
+        desiredLookZ = focus.z;
       } else if (store.activeCamModuleId !== 'custom_tripod') {
         const mCfg = STUNT_CAMERA_MODULE_MAP[store.activeCamModuleId];
         desiredCamX = mCfg.tripodPos[0];
         desiredCamY = mCfg.tripodPos[1] + mCfg.camHeight;
         desiredCamZ =
           mCfg.mode === 'dolly_z' && mCfg.dollyZRange
-            ? THREE.MathUtils.clamp(subjZ - 2.6, mCfg.dollyZRange[0], mCfg.dollyZRange[1])
+            ? computeWheelieDollyZ(focus.z, subjYaw, mCfg.dollyZRange)
             : mCfg.tripodPos[2];
-        const w = Math.max(0.92, mCfg.riderLookWeight);
-        desiredLookX = subjX * w + mCfg.anchorLookTarget[0] * (1 - w);
-        desiredLookY = (subjY + 1.05) * w + mCfg.anchorLookTarget[1] * (1 - w);
-        desiredLookZ = subjZ * w + mCfg.anchorLookTarget[2] * (1 - w);
+        desiredLookX = focus.x;
+        desiredLookY = focus.y;
+        desiredLookZ = focus.z;
       } else {
         desiredCamX = subjX - camFx * 6.2;
         desiredCamY = Math.max(subjY + 1.6, subjY + 3.05);
         desiredCamZ = subjZ - camFz * 6.2;
         desiredLookX = subjX + camFx * 2.8;
-        desiredLookY = subjY + 1.15;
+        desiredLookY = Math.max(subjY + 1.15, focus.y);
         desiredLookZ = subjZ + camFz * 2.8;
       }
       const distToRider = Math.hypot(
-        desiredCamX - subjX,
-        desiredCamY - (subjY + 1.05),
-        desiredCamZ - subjZ,
+        desiredCamX - focus.x,
+        desiredCamY - focus.y,
+        desiredCamZ - focus.z,
       );
-      desiredFov = THREE.MathUtils.clamp(
-        THREE.MathUtils.mapLinear(distToRider, 6, 30, 50, 24),
-        24,
-        50,
-      );
+      desiredFov = isViewportPortrait
+        ? THREE.MathUtils.clamp(
+            THREE.MathUtils.mapLinear(distToRider, 6, 30, 56, 28),
+            28,
+            58,
+          )
+        : THREE.MathUtils.clamp(
+            THREE.MathUtils.mapLinear(distToRider, 6, 30, 50, 24),
+            24,
+            50,
+          );
     } else if (store.cameraMode === 'close') {
       const closeDist = 4.1 + Math.min(1.3, Math.abs(subjSpeed) * 0.03);
       const closeHeight = 1.72 + (subjAir ? 0.45 : 0);
@@ -1653,18 +1690,18 @@ export function StuntBikeController() {
       desiredCamY = Math.max(subjY + 1.05, subjY + closeHeight);
       desiredCamZ = subjZ - camFz * closeDist;
       desiredLookX = subjX + camFx * 6.5;
-      desiredLookY = subjY + 1.55;
+      desiredLookY = Math.max(subjY + 1.55, focus.y + 0.3);
       desiredLookZ = subjZ + camFz * 6.5;
     } else if (store.cameraMode === 'cinema') {
       const orbitAngle =
         subjYaw + Math.PI + Math.sin(state.clock.elapsedTime * 0.55) * 0.72;
-      const dist = 5.8;
-      desiredCamX = subjX + Math.sin(orbitAngle) * dist;
-      desiredCamY = subjY + 2.15 + (subjAir ? 0.5 : 0);
-      desiredCamZ = subjZ + Math.cos(orbitAngle) * dist;
-      desiredLookX = subjX + camFx * 0.9;
-      desiredLookY = subjY + 1.05;
-      desiredLookZ = subjZ + camFz * 0.9;
+      const dist = isViewportPortrait ? 6.8 : 6.0;
+      desiredCamX = focus.x + Math.sin(orbitAngle) * dist;
+      desiredCamY = focus.y + 0.95 + (subjAir ? 0.5 : 0);
+      desiredCamZ = focus.z + Math.cos(orbitAngle) * dist;
+      desiredLookX = focus.x;
+      desiredLookY = focus.y;
+      desiredLookZ = focus.z;
     } else {
       const followDist =
         (isLaguna ? 7.2 : 6.2) + Math.min(isLaguna ? 4.0 : 2.2, Math.abs(subjSpeed) * 0.08);
@@ -1673,7 +1710,7 @@ export function StuntBikeController() {
       desiredCamY = Math.max(subjY + 1.6, subjY + followHeight);
       desiredCamZ = subjZ - camFz * followDist;
       desiredLookX = subjX + camFx * (isLaguna ? 5.2 : 2.8);
-      desiredLookY = subjY + 1.15;
+      desiredLookY = Math.max(subjY + 1.15, focus.y);
       desiredLookZ = subjZ + camFz * (isLaguna ? 5.2 : 2.8);
     }
 
@@ -1686,7 +1723,10 @@ export function StuntBikeController() {
     );
     camLookSmoothRef.current.lerp(
       camGoalLookRef.current.set(desiredLookX, desiredLookY, desiredLookZ),
-      Math.min(1, dt * (store.cameraMode === 'module' ? 12 : 10)),
+      Math.min(
+        1,
+        dt * (store.cameraMode === 'module' || store.cameraMode === 'cinema' ? 18 : 10),
+      ),
     );
 
     const activeCam = state.camera;

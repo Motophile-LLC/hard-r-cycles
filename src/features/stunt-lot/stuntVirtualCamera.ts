@@ -3,8 +3,10 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { STUNT_ARENAS } from '@/data/modelRegistry';
+import { BIKE_MODELS, STUNT_ARENAS } from '@/data/modelRegistry';
 import {
+  computeRiderSeatFocus,
+  computeWheelieDollyZ,
   STUNT_CAMERA_MODULE_MAP,
   type StuntCameraModuleId,
   type StuntRecordingCamStyle,
@@ -75,6 +77,7 @@ const vState: VirtualCamState = {
 
 const _goalPos = new THREE.Vector3();
 const _goalLook = new THREE.Vector3();
+const _focusPos = new THREE.Vector3();
 
 function resetVirtualCamState(): void {
   vState.initialized = false;
@@ -82,9 +85,9 @@ function resetVirtualCamState(): void {
 
 function getStartingSpotPos(
   sourceCamId: StuntRecordingSourceId,
-  subjX: number,
-  subjY: number,
-  subjZ: number,
+  focusX: number,
+  focusY: number,
+  focusZ: number,
   subjYaw: number,
   customTripodPos: [number, number, number] | null,
   out: THREE.Vector3,
@@ -96,7 +99,7 @@ function getStartingSpotPos(
     const mCfg = STUNT_CAMERA_MODULE_MAP[sourceCamId];
     const zInit =
       mCfg.mode === 'dolly_z' && mCfg.dollyZRange
-        ? THREE.MathUtils.clamp(subjZ - 2.6, mCfg.dollyZRange[0], mCfg.dollyZRange[1])
+        ? computeWheelieDollyZ(focusZ, subjYaw, mCfg.dollyZRange)
         : mCfg.tripodPos[2];
     return out.set(mCfg.tripodPos[0], mCfg.tripodPos[1] + mCfg.camHeight, zInit);
   }
@@ -105,9 +108,9 @@ function getStartingSpotPos(
   const rx = fz;
   const rz = -fx;
   return out.set(
-    subjX + fx * 4.5 + rx * 5.8,
-    subjY + 1.35,
-    subjZ + fz * 4.5 + rz * 5.8,
+    focusX + fx * 4.0 + rx * 5.8,
+    focusY + 0.25,
+    focusZ + fz * 4.0 + rz * 5.8,
   );
 }
 
@@ -128,48 +131,71 @@ export function stepVirtualClipCamera(
   const subjYaw = pose.yaw;
   const subjSpeed = pose.speed;
   const subjAir = pose.airborne;
+  const subjBikeId = directorTarget ? directorTarget.bikeId : store.bikeId;
+  const subjWheelbase = BIKE_MODELS[subjBikeId].wheelbase;
 
+  computeRiderSeatFocus(
+    subjX,
+    subjY,
+    subjZ,
+    subjYaw,
+    pose.pitch,
+    subjAir,
+    pose.bailed,
+    subjWheelbase,
+    _focusPos,
+  );
+
+  const isPortrait = sink.outW < sink.outH;
   const safeDt = Math.max(0.001, Math.min(0.08, dt));
   const fx = Math.sin(subjYaw);
   const fz = Math.cos(subjYaw);
   const rx = fz;
   const rz = -fx;
 
-  if (!vState.initialized) {
+  const teleported =
+    vState.initialized && _focusPos.distanceTo(vState.prevSubjPos) > 10;
+
+  if (!vState.initialized || teleported) {
     getStartingSpotPos(
       sourceCamId,
-      subjX,
-      subjY,
-      subjZ,
+      _focusPos.x,
+      _focusPos.y,
+      _focusPos.z,
       subjYaw,
       store.customTripodPos,
       vState.startPos,
     );
     vState.camPos.copy(vState.startPos);
-    vState.camLook.set(subjX, subjY + 1.05, subjZ);
-    vState.prevSubjPos.set(subjX, subjY, subjZ);
-    vState.camFov = sourceCamId === 'dynamic_follow' ? 46 : 48;
-    const relX = vState.startPos.x - subjX;
-    const relZ = vState.startPos.z - subjZ;
+    vState.camLook.copy(_focusPos);
+    vState.prevSubjPos.copy(_focusPos);
+    vState.camFov = isPortrait
+      ? 54
+      : sourceCamId === 'dynamic_follow'
+        ? 46
+        : 48;
+    const relX = vState.startPos.x - _focusPos.x;
+    const relZ = vState.startPos.z - _focusPos.z;
     const sideDot = relX * rx + relZ * rz;
     vState.sideSign = sideDot < 0 ? -1 : 1;
     vState.initialized = true;
     return;
   }
 
-  // Real planar velocity from position delta (accurate even during sideways powerslides)
-  const rawVx = (subjX - vState.prevSubjPos.x) / safeDt;
-  const rawVz = (subjZ - vState.prevSubjPos.z) / safeDt;
+  // Real planar velocity from seat/rider focus delta
+  const rawVx = (_focusPos.x - vState.prevSubjPos.x) / safeDt;
+  const rawVz = (_focusPos.z - vState.prevSubjPos.z) / safeDt;
   const velX = Math.abs(rawVx) > 65 ? 0 : rawVx;
   const velZ = Math.abs(rawVz) > 65 ? 0 : rawVz;
-  vState.prevSubjPos.set(subjX, subjY, subjZ);
+  vState.prevSubjPos.copy(_focusPos);
 
-  const leadX = THREE.MathUtils.clamp(velX * 0.16, -1.4, 1.4);
-  const leadZ = THREE.MathUtils.clamp(velZ * 0.16, -1.4, 1.4);
-  const lookY = subjY + (subjAir ? 1.2 : 1.05);
-  _goalLook.set(subjX + leadX, lookY, subjZ + leadZ);
+  // Lag-compensated lock onto the rider seat/torso (no forward front-wheel lead)
+  const lookRate = 26;
+  const compX = THREE.MathUtils.clamp(velX / lookRate, -0.55, 0.55);
+  const compZ = THREE.MathUtils.clamp(velZ / lookRate, -0.55, 0.55);
+  _goalLook.set(_focusPos.x + compX, _focusPos.y, _focusPos.z + compZ);
 
-  let goalFov = 46;
+  let goalFov = isPortrait ? 54 : 46;
 
   if (sink.camStyle === 'tripod' && sourceCamId !== 'dynamic_follow') {
     if (sourceCamId === 'custom_tripod' && store.customTripodPos) {
@@ -179,24 +205,30 @@ export function stepVirtualClipCamera(
       const mCfg = STUNT_CAMERA_MODULE_MAP[sourceCamId];
       const zPos =
         mCfg.mode === 'dolly_z' && mCfg.dollyZRange
-          ? THREE.MathUtils.clamp(subjZ - 2.6, mCfg.dollyZRange[0], mCfg.dollyZRange[1])
+          ? computeWheelieDollyZ(_focusPos.z, subjYaw, mCfg.dollyZRange)
           : mCfg.tripodPos[2];
       _goalPos.set(mCfg.tripodPos[0], mCfg.tripodPos[1] + mCfg.camHeight, zPos);
     } else {
       _goalPos.copy(vState.startPos);
     }
 
-    const dist = _goalPos.distanceTo(_goalLook);
-    goalFov = THREE.MathUtils.clamp(
-      THREE.MathUtils.mapLinear(dist, 5, 32, 50, 22),
-      22,
-      52,
-    );
+    const dist = _goalPos.distanceTo(_focusPos);
+    goalFov = isPortrait
+      ? THREE.MathUtils.clamp(
+          THREE.MathUtils.mapLinear(dist, 5, 32, 56, 28),
+          28,
+          58,
+        )
+      : THREE.MathUtils.clamp(
+          THREE.MathUtils.mapLinear(dist, 5, 32, 50, 22),
+          22,
+          52,
+        );
   } else {
     // Dynamic follow mode (default for all spots, custom tripod, and dynamic_follow)
     const distFromStart = Math.hypot(
-      subjX - vState.startPos.x,
-      subjZ - vState.startPos.z,
+      _focusPos.x - vState.startPos.x,
+      _focusPos.z - vState.startPos.z,
     );
     const followBlend =
       sourceCamId === 'dynamic_follow'
@@ -206,7 +238,10 @@ export function stepVirtualClipCamera(
             THREE.MathUtils.smoothstep(distFromStart, 9, 14),
           );
 
-    const isWheelie = store.wheelieAngleDeg > 14 && !subjAir;
+    const subjectWheelieDeg = directorTarget
+      ? THREE.MathUtils.radToDeg(pose.pitch)
+      : store.wheelieAngleDeg;
+    const isWheelie = subjectWheelieDeg > 14 && !subjAir;
     const isActionDrift = store.isDrifting || store.inBurnoutPit;
 
     let desiredX: number;
@@ -215,36 +250,40 @@ export function stepVirtualClipCamera(
 
     if (isActionDrift) {
       const orbitAngle = subjYaw + vState.sideSign * 1.15 + elapsedSec * 0.55;
-      const radius = 5.5;
-      desiredX = subjX + Math.sin(orbitAngle) * radius;
-      desiredY = subjY + 1.05;
-      desiredZ = subjZ + Math.cos(orbitAngle) * radius;
-      goalFov = 48;
+      const radius = isPortrait ? 6.4 : 5.5;
+      desiredX = _focusPos.x + Math.sin(orbitAngle) * radius;
+      desiredY = Math.max(subjY + 1.0, _focusPos.y);
+      desiredZ = _focusPos.z + Math.cos(orbitAngle) * radius;
+      goalFov = isPortrait ? 54 : 48;
     } else if (isWheelie) {
-      const angle = subjYaw + vState.sideSign * 1.1;
-      const radius = 5.8;
-      desiredX = subjX + Math.sin(angle) * radius;
-      desiredY = subjY + 0.85;
-      desiredZ = subjZ + Math.cos(angle) * radius;
-      goalFov = 50;
+      const angle = subjYaw + vState.sideSign * 1.38;
+      const radius = isPortrait ? 7.2 : 6.4;
+      desiredX = _focusPos.x + Math.sin(angle) * radius;
+      desiredY = Math.max(subjY + 0.95, _focusPos.y - 0.12);
+      desiredZ = _focusPos.z + Math.cos(angle) * radius;
+      goalFov = isPortrait ? 56 : 50;
     } else if (subjAir) {
       const angle = subjYaw + Math.PI + vState.sideSign * 1.05;
-      const radius = 7.6;
-      desiredX = subjX + Math.sin(angle) * radius;
-      desiredY = Math.max(0.75, Math.max(0.85, subjY - 0.35));
-      desiredZ = subjZ + Math.cos(angle) * radius;
-      goalFov = 54;
+      const radius = isPortrait ? 8.4 : 7.6;
+      desiredX = _focusPos.x + Math.sin(angle) * radius;
+      desiredY = Math.max(0.85, _focusPos.y - 0.6);
+      desiredZ = _focusPos.z + Math.cos(angle) * radius;
+      goalFov = isPortrait ? 58 : 54;
     } else {
       const absSpeed = Math.abs(subjSpeed);
       const angle =
         subjYaw +
         Math.PI +
         vState.sideSign * (0.95 + 0.5 * Math.sin(elapsedSec * 0.65));
-      const radius = 6.2 + Math.min(2.4, absSpeed * 0.08);
-      desiredX = subjX + Math.sin(angle) * radius;
-      desiredY = subjY + 1.2 + 0.38 * Math.sin(elapsedSec * 0.9);
-      desiredZ = subjZ + Math.cos(angle) * radius;
-      goalFov = THREE.MathUtils.clamp(46 - absSpeed * 0.2, 36, 48);
+      const radius = (isPortrait ? 7.0 : 6.2) + Math.min(2.4, absSpeed * 0.08);
+      desiredX = _focusPos.x + Math.sin(angle) * radius;
+      desiredY = _focusPos.y + 0.18 + 0.32 * Math.sin(elapsedSec * 0.9);
+      desiredZ = _focusPos.z + Math.cos(angle) * radius;
+      goalFov = THREE.MathUtils.clamp(
+        (isPortrait ? 52 : 46) - absSpeed * 0.18,
+        isPortrait ? 42 : 36,
+        isPortrait ? 56 : 48,
+      );
     }
 
     // Also update dolly base along Z if starting from a dolly spot while still blending
@@ -258,7 +297,7 @@ export function stepVirtualClipCamera(
     ) {
       const range = STUNT_CAMERA_MODULE_MAP[sourceCamId].dollyZRange;
       if (range) {
-        anchorZ = THREE.MathUtils.clamp(subjZ - 2.6, range[0], range[1]);
+        anchorZ = computeWheelieDollyZ(_focusPos.z, subjYaw, range);
       }
     }
 
@@ -273,20 +312,20 @@ export function stepVirtualClipCamera(
       _goalPos.z = THREE.MathUtils.clamp(_goalPos.z, -78, 26);
       _goalPos.y = Math.max(0.75, _goalPos.y);
     } else {
-      const dx = _goalPos.x - subjX;
-      const dz = _goalPos.z - subjZ;
+      const dx = _goalPos.x - _focusPos.x;
+      const dz = _goalPos.z - _focusPos.z;
       const r = Math.hypot(dx, dz);
       if (r > 6.8 && r > 0.001) {
         const scale = 6.8 / r;
-        _goalPos.x = subjX + dx * scale;
-        _goalPos.z = subjZ + dz * scale;
+        _goalPos.x = _focusPos.x + dx * scale;
+        _goalPos.z = _focusPos.z + dz * scale;
       }
       _goalPos.y = Math.max(subjY + 0.95, _goalPos.y);
     }
   }
 
   const posAlpha = 1 - Math.exp(-5.5 * safeDt);
-  const lookAlpha = 1 - Math.exp(-12 * safeDt);
+  const lookAlpha = 1 - Math.exp(-lookRate * safeDt);
   const fovAlpha = 1 - Math.exp(-5 * safeDt);
 
   vState.camPos.lerp(_goalPos, posAlpha);

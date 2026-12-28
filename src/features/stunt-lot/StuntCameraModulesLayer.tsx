@@ -3,7 +3,10 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
+import { BIKE_MODELS } from '@/data/modelRegistry';
 import {
+  computeRiderSeatFocus,
+  computeWheelieDollyZ,
   STUNT_CAMERA_MODULES,
   type StuntCameraModuleId,
 } from './stuntCameraModules';
@@ -29,6 +32,7 @@ function CartoonTripodRig({
   const headRef = useRef<THREE.Group>(null);
   const ledMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const ringMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const focusRef = useRef(new THREE.Vector3());
 
   useEffect(() => {
     registerTripodMesh(id, rootRef.current);
@@ -42,6 +46,18 @@ function CartoonTripodRig({
     const isNearby = store.nearbyCamModuleId === id;
     const directorTarget = resolveDirectorTarget(store.directorTargetPeerId);
     const targetPose = directorTarget ? directorTarget.pose : localRiderPose;
+    const targetBikeId = directorTarget ? directorTarget.bikeId : store.bikeId;
+    const focus = computeRiderSeatFocus(
+      targetPose.x,
+      targetPose.y,
+      targetPose.z,
+      targetPose.yaw,
+      targetPose.pitch,
+      targetPose.airborne,
+      targetPose.bailed,
+      BIKE_MODELS[targetBikeId].wheelbase,
+      focusRef.current,
+    );
 
     if (rootRef.current) {
       // Hide tripod mesh while viewing through its own lens so body never blocks frame
@@ -49,11 +65,7 @@ function CartoonTripodRig({
       rootRef.current.visible = !isActive;
 
       if (dollyZRange) {
-        const targetZ = THREE.MathUtils.clamp(
-          targetPose.z - 2.6,
-          dollyZRange[0],
-          dollyZRange[1],
-        );
+        const targetZ = computeWheelieDollyZ(focus.z, targetPose.yaw, dollyZRange);
         rootRef.current.position.z = THREE.MathUtils.lerp(
           rootRef.current.position.z,
           targetZ,
@@ -63,9 +75,9 @@ function CartoonTripodRig({
     }
 
     if (headRef.current && rootRef.current) {
-      const dx = targetPose.x - rootRef.current.position.x;
-      const dy = targetPose.y + 1.05 - (rootRef.current.position.y + camHeight);
-      const dz = targetPose.z - rootRef.current.position.z;
+      const dx = focus.x - rootRef.current.position.x;
+      const dy = focus.y - (rootRef.current.position.y + camHeight);
+      const dz = focus.z - rootRef.current.position.z;
       const horizDist = Math.hypot(dx, dz);
       const targetYaw = Math.atan2(dx, dz);
       headRef.current.rotation.order = 'YXZ';

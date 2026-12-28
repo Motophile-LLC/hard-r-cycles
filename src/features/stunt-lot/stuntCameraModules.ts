@@ -1,3 +1,5 @@
+import type * as THREE from 'three';
+
 export type StuntCameraModuleId =
   | 'tremor_drift'
   | 'burnout_pit'
@@ -89,10 +91,10 @@ export const STUNT_CAMERA_MODULES: StuntCameraModuleConfig[] = [
     description: 'Smooth side-tracking dolly rail built for slow-crawl balance-point clips.',
     zoneCenter: [0, 0, -12],
     zoneRadius: 14.0,
-    tripodPos: [6.2, 0, -4.0],
-    camHeight: 1.05,
+    tripodPos: [6.6, 0, -4.0],
+    camHeight: 1.18,
     anchorLookTarget: [0, 1.2, -12],
-    riderLookWeight: 0.88,
+    riderLookWeight: 1.0,
     mode: 'dolly_z',
     dollyZRange: [-42, 10],
     spawnPos: [0.0, 0.35, 11.5],
@@ -151,6 +153,64 @@ export function detectNearbyStuntCamModule(
   }
 
   return bestId;
+}
+
+function clampVal(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+function smoothstepVal(x: number, edge0: number, edge1: number): number {
+  const t = clampVal((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Computes the world-space rider seat / lower-torso focus point matching the
+ * tiltGroupRef pitch + wheelieLift transform used across StuntBikeController,
+ * TyPaceSetterAI, and RemoteRidersLayer.
+ */
+export function computeRiderSeatFocus(
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  pitch: number,
+  airborne: boolean,
+  bailed: boolean,
+  wheelbase: number,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  if (bailed) {
+    return out.set(x, y + 0.65, z);
+  }
+  const clampedPitch = clampVal(pitch, -0.65, 0.85);
+  const wheelieLift = airborne
+    ? 0
+    : clampedPitch >= 0
+      ? Math.sin(Math.min(clampedPitch, 0.85)) * (wheelbase * 0.52)
+      : Math.sin(Math.min(-clampedPitch, 0.6)) * (wheelbase * 0.48);
+  const standBoost = !airborne ? smoothstepVal(clampedPitch, 0.55, 0.78) * 0.12 : 0;
+  const localY = 1.15 + standBoost;
+  const localZ = -0.24;
+
+  const cosP = Math.cos(clampedPitch);
+  const sinP = Math.sin(clampedPitch);
+  const rotY = localY * cosP + localZ * sinP + wheelieLift;
+  const rotZ = -localY * sinP + localZ * cosP;
+
+  return out.set(x + Math.sin(yaw) * rotZ, y + rotY, z + Math.cos(yaw) * rotZ);
+}
+
+/**
+ * Keeps the wheelie dolly rail aligned with the rider seat/torso focus with a
+ * subtle 1.2 m side-profile lead in the bike's travel direction.
+ */
+export function computeWheelieDollyZ(
+  focusZ: number,
+  yaw: number,
+  range: [number, number],
+): number {
+  return clampVal(focusZ + Math.cos(yaw) * 1.2, range[0], range[1]);
 }
 
 export function getCamModuleBadgeText(
