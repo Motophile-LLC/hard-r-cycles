@@ -35,6 +35,7 @@ import {
   sampleStuntKickerContact,
 } from './stuntLotRamps';
 import { announceLocalRaceFinish, localRiderPose } from './stuntMultiplayer';
+import { clampTrackCameraPosition, registerArenaTerrainProbe } from './trackCameraSafety';
 import { sampleTrackGuide, wrapAngleRad } from './trackCenterlines';
 import { resolveDirectorTarget } from './TyPaceSetterAI';
 import {
@@ -370,6 +371,35 @@ export function StuntBikeController() {
   const riderFocusRef = useRef(new THREE.Vector3());
 
   useEffect(() => {
+    if (arenaId === 'stunt_lot') {
+      registerArenaTerrainProbe(null);
+      return undefined;
+    }
+    const probeRay = new rapier.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+    registerArenaTerrainProbe((x, z, refY) => {
+      try {
+        const startY = Math.max(refY + 45, 110);
+        probeRay.origin.x = x;
+        probeRay.origin.y = startY;
+        probeRay.origin.z = z;
+        const hit = world.castRay(
+          probeRay,
+          190,
+          true,
+          rapier.QueryFilterFlags.ONLY_FIXED,
+        );
+        if (!hit) return null;
+        return startY - hit.timeOfImpact;
+      } catch {
+        return null;
+      }
+    });
+    return () => {
+      registerArenaTerrainProbe(null);
+    };
+  }, [world, rapier, arenaId]);
+
+  useEffect(() => {
     resetStuntControls();
     return () => {
       resetStuntControls();
@@ -491,6 +521,18 @@ export function StuntBikeController() {
       spawnCoords[1] + 1.0,
       spawnCoords[2] + cfz * 3.5,
     );
+    if (stateNow.arenaId !== 'stunt_lot') {
+      clampTrackCameraPosition(
+        stateNow.arenaId,
+        camPosSmoothRef.current,
+        camLookSmoothRef.current,
+        {
+          minClearance: 1.85,
+          clampCorridor: true,
+          checkSightline: true,
+        },
+      );
+    }
   }, [resetNonce, arenaId, raceGridNonce]);
 
   useFrame((state, rawDelta) => {
@@ -1693,11 +1735,17 @@ export function StuntBikeController() {
       desiredLookY = Math.max(subjY + 1.55, focus.y + 0.3);
       desiredLookZ = subjZ + camFz * 6.5;
     } else if (store.cameraMode === 'cinema') {
-      const orbitAngle =
-        subjYaw + Math.PI + Math.sin(state.clock.elapsedTime * 0.55) * 0.72;
+      const orbitAngle = isFlatTrack
+        ? subjYaw + Math.PI - (0.55 + 0.35 * Math.sin(state.clock.elapsedTime * 0.55))
+        : isLaguna
+          ? subjYaw + Math.PI + Math.sin(state.clock.elapsedTime * 0.55) * 0.55
+          : subjYaw + Math.PI + Math.sin(state.clock.elapsedTime * 0.55) * 0.72;
       const dist = isViewportPortrait ? 6.8 : 6.0;
       desiredCamX = focus.x + Math.sin(orbitAngle) * dist;
-      desiredCamY = focus.y + 0.95 + (subjAir ? 0.5 : 0);
+      desiredCamY =
+        focus.y +
+        (isFlatTrack ? 1.35 : isLaguna ? 1.55 : 0.95) +
+        (subjAir ? 0.5 : 0);
       desiredCamZ = focus.z + Math.cos(orbitAngle) * dist;
       desiredLookX = focus.x;
       desiredLookY = focus.y;
@@ -1714,13 +1762,59 @@ export function StuntBikeController() {
       desiredLookZ = subjZ + camFz * (isLaguna ? 5.2 : 2.8);
     }
 
-    camPosSmoothRef.current.lerp(
-      camGoalPosRef.current.set(desiredCamX, desiredCamY, desiredCamZ),
-      Math.min(
+    camGoalPosRef.current.set(desiredCamX, desiredCamY, desiredCamZ);
+    const posRateXZ =
+      store.cameraMode === 'module' ? 6.5 : store.cameraMode === 'cinema' ? 5.5 : 7.5;
+
+    if (!isStuntLot) {
+      const minClearance =
+        store.cameraMode === 'module' || store.cameraMode === 'close'
+          ? 1.45
+          : store.cameraMode === 'cinema'
+            ? 1.65
+            : 1.85;
+      const clampCorridor = store.cameraMode !== 'module';
+      const maxSightlineLift = store.cameraMode === 'module' ? 4.5 : 7.5;
+      clampTrackCameraPosition(store.arenaId, camGoalPosRef.current, focus, {
+        minClearance,
+        clampCorridor,
+        checkSightline: true,
+        hintIdx: trackStationIdxRef.current,
+        maxSightlineLift,
+      });
+      const xzAlpha = Math.min(1, dt * posRateXZ);
+      const yAlpha = Math.min(
         1,
-        dt * (store.cameraMode === 'module' ? 6.5 : store.cameraMode === 'cinema' ? 5.5 : 7.5),
-      ),
-    );
+        dt * (camGoalPosRef.current.y > camPosSmoothRef.current.y ? 16 : 10),
+      );
+      camPosSmoothRef.current.x = THREE.MathUtils.lerp(
+        camPosSmoothRef.current.x,
+        camGoalPosRef.current.x,
+        xzAlpha,
+      );
+      camPosSmoothRef.current.z = THREE.MathUtils.lerp(
+        camPosSmoothRef.current.z,
+        camGoalPosRef.current.z,
+        xzAlpha,
+      );
+      camPosSmoothRef.current.y = THREE.MathUtils.lerp(
+        camPosSmoothRef.current.y,
+        camGoalPosRef.current.y,
+        yAlpha,
+      );
+      clampTrackCameraPosition(store.arenaId, camPosSmoothRef.current, focus, {
+        minClearance: Math.max(1.25, minClearance - 0.15),
+        clampCorridor,
+        checkSightline: true,
+        hintIdx: trackStationIdxRef.current,
+        maxSightlineLift,
+      });
+    } else {
+      camPosSmoothRef.current.lerp(
+        camGoalPosRef.current,
+        Math.min(1, dt * posRateXZ),
+      );
+    }
     camLookSmoothRef.current.lerp(
       camGoalLookRef.current.set(desiredLookX, desiredLookY, desiredLookZ),
       Math.min(

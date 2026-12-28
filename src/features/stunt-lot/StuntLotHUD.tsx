@@ -54,6 +54,7 @@ import { StuntGarageDrawer } from './StuntGarageDrawer';
 import { localRiderPose } from './stuntMultiplayer';
 import { RaceSetupModal, StuntRaceOverlay } from './StuntRaceOverlay';
 import { downloadStuntActionSnapshot } from './stuntSnapshot';
+import { resolvePortableTripodPos } from './trackCameraSafety';
 import { TY_DIRECTOR_PEER_ID } from './TyPaceSetterAI';
 import {
   queueStuntTrick,
@@ -175,15 +176,13 @@ const ASPECT_OPTIONS: Array<{ id: StuntClipAspect; label: string }> = [
 ];
 
 function computePortableTripodDropPos(): [number, number, number] {
-  const fx = Math.sin(localRiderPose.yaw);
-  const fz = Math.cos(localRiderPose.yaw);
-  const rx = fz;
-  const rz = -fx;
-  return [
-    localRiderPose.x + fx * 3.0 + rx * 2.9,
+  return resolvePortableTripodPos(
+    useStuntStore.getState().arenaId,
+    localRiderPose.x,
     localRiderPose.y,
-    localRiderPose.z + fz * 3.0 + rz * 2.9,
-  ];
+    localRiderPose.z,
+    localRiderPose.yaw,
+  );
 }
 
 export function StuntLotHUD() {

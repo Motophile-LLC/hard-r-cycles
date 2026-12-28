@@ -3,7 +3,7 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { BIKE_MODELS, STUNT_ARENAS } from '@/data/modelRegistry';
+import { BIKE_MODELS, STUNT_ARENAS, type StuntArenaId } from '@/data/modelRegistry';
 import {
   computeRiderSeatFocus,
   computeWheelieDollyZ,
@@ -13,6 +13,7 @@ import {
   type StuntRecordingSourceId,
 } from './stuntCameraModules';
 import { localRiderPose } from './stuntMultiplayer';
+import { clampTrackCameraPosition, sampleTrackSurfaceY } from './trackCameraSafety';
 import { resolveDirectorTarget } from './TyPaceSetterAI';
 import { useStuntStore } from './useStuntStore';
 
@@ -84,6 +85,7 @@ function resetVirtualCamState(): void {
 }
 
 function getStartingSpotPos(
+  arenaId: StuntArenaId,
   sourceCamId: StuntRecordingSourceId,
   focusX: number,
   focusY: number,
@@ -93,6 +95,14 @@ function getStartingSpotPos(
   out: THREE.Vector3,
 ): THREE.Vector3 {
   if (sourceCamId === 'custom_tripod' && customTripodPos) {
+    if (arenaId !== 'stunt_lot') {
+      const safeY = Math.max(
+        customTripodPos[1] + 1.45,
+        sampleTrackSurfaceY(arenaId, customTripodPos[0], customTripodPos[2], customTripodPos[1])
+          .surfaceY + 1.45,
+      );
+      return out.set(customTripodPos[0], safeY, customTripodPos[2]);
+    }
     return out.set(customTripodPos[0], customTripodPos[1] + 1.25, customTripodPos[2]);
   }
   if (sourceCamId !== 'dynamic_follow' && sourceCamId !== 'custom_tripod') {
@@ -107,6 +117,25 @@ function getStartingSpotPos(
   const fz = Math.cos(subjYaw);
   const rx = fz;
   const rz = -fx;
+  if (arenaId !== 'stunt_lot') {
+    if (arenaId === 'flat_track') {
+      out.set(
+        focusX - fx * 5.2 + rx * 3.6,
+        focusY + 1.5,
+        focusZ - fz * 5.2 + rz * 3.6,
+      );
+    } else {
+      out.set(
+        focusX - fx * 5.8 + rx * 2.8,
+        focusY + 1.75,
+        focusZ - fz * 5.8 + rz * 2.8,
+      );
+    }
+    clampTrackCameraPosition(arenaId, out, _focusPos, {
+      minClearance: arenaId === 'laguna_seca' ? 2.0 : 1.8,
+    });
+    return out;
+  }
   return out.set(
     focusX + fx * 4.0 + rx * 5.8,
     focusY + 0.25,
@@ -158,6 +187,7 @@ export function stepVirtualClipCamera(
 
   if (!vState.initialized || teleported) {
     getStartingSpotPos(
+      store.arenaId,
       sourceCamId,
       _focusPos.x,
       _focusPos.y,
@@ -177,7 +207,8 @@ export function stepVirtualClipCamera(
     const relX = vState.startPos.x - _focusPos.x;
     const relZ = vState.startPos.z - _focusPos.z;
     const sideDot = relX * rx + relZ * rz;
-    vState.sideSign = sideDot < 0 ? -1 : 1;
+    vState.sideSign =
+      store.arenaId === 'flat_track' ? -1 : sideDot < 0 ? -1 : 1;
     vState.initialized = true;
     return;
   }
@@ -196,8 +227,12 @@ export function stepVirtualClipCamera(
   _goalLook.set(_focusPos.x + compX, _focusPos.y, _focusPos.z + compZ);
 
   let goalFov = isPortrait ? 54 : 46;
+  const isTrackArena = store.arenaId !== 'stunt_lot';
+  const isLaguna = store.arenaId === 'laguna_seca';
+  const isTripodMode =
+    sink.camStyle === 'tripod' && sourceCamId !== 'dynamic_follow';
 
-  if (sink.camStyle === 'tripod' && sourceCamId !== 'dynamic_follow') {
+  if (isTripodMode) {
     if (sourceCamId === 'custom_tripod' && store.customTripodPos) {
       const [tx, ty, tz] = store.customTripodPos;
       _goalPos.set(tx, ty + 1.25, tz);
@@ -210,6 +245,15 @@ export function stepVirtualClipCamera(
       _goalPos.set(mCfg.tripodPos[0], mCfg.tripodPos[1] + mCfg.camHeight, zPos);
     } else {
       _goalPos.copy(vState.startPos);
+    }
+
+    if (isTrackArena) {
+      clampTrackCameraPosition(store.arenaId, _goalPos, _focusPos, {
+        minClearance: 1.45,
+        clampCorridor: false,
+        checkSightline: true,
+        maxSightlineLift: 4.5,
+      });
     }
 
     const dist = _goalPos.distanceTo(_focusPos);
@@ -248,7 +292,87 @@ export function stepVirtualClipCamera(
     let desiredY: number;
     let desiredZ: number;
 
-    if (isActionDrift) {
+    if (store.arenaId === 'flat_track') {
+      if (isActionDrift) {
+        const orbitAngle =
+          subjYaw + Math.PI - (0.85 + 0.3 * Math.sin(elapsedSec * 0.7));
+        const radius = isPortrait ? 6.6 : 5.8;
+        desiredX = _focusPos.x + Math.sin(orbitAngle) * radius;
+        desiredY = _focusPos.y + 1.25;
+        desiredZ = _focusPos.z + Math.cos(orbitAngle) * radius;
+        goalFov = isPortrait ? 54 : 48;
+      } else if (isWheelie) {
+        const angle = subjYaw + Math.PI - 1.05;
+        const radius = isPortrait ? 7.0 : 6.2;
+        desiredX = _focusPos.x + Math.sin(angle) * radius;
+        desiredY = _focusPos.y + 1.05;
+        desiredZ = _focusPos.z + Math.cos(angle) * radius;
+        goalFov = isPortrait ? 56 : 50;
+      } else if (subjAir) {
+        const angle = subjYaw + Math.PI - 0.9;
+        const radius = isPortrait ? 7.6 : 6.8;
+        desiredX = _focusPos.x + Math.sin(angle) * radius;
+        desiredY = _focusPos.y + 1.0;
+        desiredZ = _focusPos.z + Math.cos(angle) * radius;
+        goalFov = isPortrait ? 58 : 54;
+      } else {
+        const absSpeed = Math.abs(subjSpeed);
+        const angle =
+          subjYaw + Math.PI - (0.62 + 0.34 * Math.sin(elapsedSec * 0.65));
+        const radius =
+          (isPortrait ? 6.6 : 6.0) + Math.min(1.8, absSpeed * 0.05);
+        desiredX = _focusPos.x + Math.sin(angle) * radius;
+        desiredY = _focusPos.y + 1.35 + 0.28 * Math.sin(elapsedSec * 0.85);
+        desiredZ = _focusPos.z + Math.cos(angle) * radius;
+        goalFov = THREE.MathUtils.clamp(
+          (isPortrait ? 52 : 46) - absSpeed * 0.18,
+          isPortrait ? 42 : 36,
+          isPortrait ? 56 : 48,
+        );
+      }
+    } else if (isLaguna) {
+      if (isActionDrift) {
+        const orbitAngle =
+          subjYaw +
+          Math.PI +
+          vState.sideSign * (0.62 + 0.28 * Math.sin(elapsedSec * 0.65));
+        const radius = isPortrait ? 6.6 : 5.8;
+        desiredX = _focusPos.x + Math.sin(orbitAngle) * radius;
+        desiredY = _focusPos.y + 1.45;
+        desiredZ = _focusPos.z + Math.cos(orbitAngle) * radius;
+        goalFov = isPortrait ? 54 : 48;
+      } else if (isWheelie) {
+        const angle = subjYaw + Math.PI + vState.sideSign * 0.78;
+        const radius = isPortrait ? 7.0 : 6.2;
+        desiredX = _focusPos.x + Math.sin(angle) * radius;
+        desiredY = _focusPos.y + 1.25;
+        desiredZ = _focusPos.z + Math.cos(angle) * radius;
+        goalFov = isPortrait ? 56 : 50;
+      } else if (subjAir) {
+        const angle = subjYaw + Math.PI + vState.sideSign * 0.65;
+        const radius = isPortrait ? 7.8 : 7.0;
+        desiredX = _focusPos.x + Math.sin(angle) * radius;
+        desiredY = _focusPos.y + 1.2;
+        desiredZ = _focusPos.z + Math.cos(angle) * radius;
+        goalFov = isPortrait ? 58 : 54;
+      } else {
+        const absSpeed = Math.abs(subjSpeed);
+        const angle =
+          subjYaw +
+          Math.PI +
+          vState.sideSign * (0.42 + 0.32 * Math.sin(elapsedSec * 0.6));
+        const radius =
+          (isPortrait ? 6.8 : 6.2) + Math.min(1.6, absSpeed * 0.04);
+        desiredX = _focusPos.x + Math.sin(angle) * radius;
+        desiredY = _focusPos.y + 1.65 + 0.3 * Math.sin(elapsedSec * 0.85);
+        desiredZ = _focusPos.z + Math.cos(angle) * radius;
+        goalFov = THREE.MathUtils.clamp(
+          (isPortrait ? 52 : 46) - absSpeed * 0.18,
+          isPortrait ? 42 : 36,
+          isPortrait ? 56 : 48,
+        );
+      }
+    } else if (isActionDrift) {
       const orbitAngle = subjYaw + vState.sideSign * 1.15 + elapsedSec * 0.55;
       const radius = isPortrait ? 6.4 : 5.5;
       desiredX = _focusPos.x + Math.sin(orbitAngle) * radius;
@@ -312,23 +436,43 @@ export function stepVirtualClipCamera(
       _goalPos.z = THREE.MathUtils.clamp(_goalPos.z, -78, 26);
       _goalPos.y = Math.max(0.75, _goalPos.y);
     } else {
+      const maxR = isLaguna ? 7.8 : 7.4;
       const dx = _goalPos.x - _focusPos.x;
       const dz = _goalPos.z - _focusPos.z;
       const r = Math.hypot(dx, dz);
-      if (r > 6.8 && r > 0.001) {
-        const scale = 6.8 / r;
+      if (r > maxR && r > 0.001) {
+        const scale = maxR / r;
         _goalPos.x = _focusPos.x + dx * scale;
         _goalPos.z = _focusPos.z + dz * scale;
       }
-      _goalPos.y = Math.max(subjY + 0.95, _goalPos.y);
+      clampTrackCameraPosition(store.arenaId, _goalPos, _focusPos, {
+        minClearance: isLaguna ? 1.95 : 1.75,
+        clampCorridor: true,
+        checkSightline: true,
+      });
     }
   }
 
-  const posAlpha = 1 - Math.exp(-5.5 * safeDt);
   const lookAlpha = 1 - Math.exp(-lookRate * safeDt);
   const fovAlpha = 1 - Math.exp(-5 * safeDt);
 
-  vState.camPos.lerp(_goalPos, posAlpha);
+  if (isTrackArena) {
+    const posAlphaXZ = 1 - Math.exp(-7.5 * safeDt);
+    const posAlphaY =
+      1 - Math.exp((_goalPos.y > vState.camPos.y ? -18 : -11) * safeDt);
+    vState.camPos.x = THREE.MathUtils.lerp(vState.camPos.x, _goalPos.x, posAlphaXZ);
+    vState.camPos.z = THREE.MathUtils.lerp(vState.camPos.z, _goalPos.z, posAlphaXZ);
+    vState.camPos.y = THREE.MathUtils.lerp(vState.camPos.y, _goalPos.y, posAlphaY);
+    clampTrackCameraPosition(store.arenaId, vState.camPos, _focusPos, {
+      minClearance: isTripodMode ? 1.35 : isLaguna ? 1.75 : 1.55,
+      clampCorridor: !isTripodMode,
+      checkSightline: true,
+      maxSightlineLift: isTripodMode ? 4.5 : 7.5,
+    });
+  } else {
+    const posAlpha = 1 - Math.exp(-5.5 * safeDt);
+    vState.camPos.lerp(_goalPos, posAlpha);
+  }
   vState.camLook.lerp(_goalLook, lookAlpha);
   vState.camFov = THREE.MathUtils.lerp(vState.camFov, goalFov, fovAlpha);
 }
