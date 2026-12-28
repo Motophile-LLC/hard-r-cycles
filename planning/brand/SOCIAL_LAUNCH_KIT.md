@@ -5,10 +5,11 @@
 
 ## Status Tracker
 - **Domain Email Forwarding (`hardrcycles.com` via ImprovMX):** ✅ Active (`info@`, `dick@`, `v@`, `scooter@hardrcycles.com` → `farah@motophileusa.com`)
-- **YouTube (`@HardRCycles`):** ✅ Live (`https://www.youtube.com/@HardRCycles` / `UCqS8Bs7xSWCaNtj66Dj3hXA` — avatar, virtual-shop description, and all 5 links live: Website, Instagram, TikTok, Lemon8, Facebook; 0 uploads yet; new matching `2560×1440` banner generated at `hard_r_cycles_youtube_banner.png` — manual upload needed in YouTube Studio)
-- **Facebook Page (`Hard R Cycles`):** ✅ Live (`https://www.facebook.com/profile.php?id=61598280504643` — avatar, custom site-matched shop cover banner, virtual-shop bio, **Learn more** CTA → `hardrcycles.com`, `info@hardrcycles.com`, YouTube/Instagram/TikTok/Lemon8 links, and pinned 4-panel **"Enter the Virtual Shop"** welcome post live)
-- **Instagram (`@hardrcycles`):** ✅ Live (`https://www.instagram.com/hardrcycles/` — **Business** account, category **Motorcycle Repair Shop**, avatar, name & virtual-shop bio live; 0 posts yet; mobile app needed for clickable links; Meta OAuth linking callback to Facebook Page hit a temporary Facebook error — finish via Meta Business Suite or Instagram app)
-- **TikTok (`@hard.r.cycles`):** 🟡 Branded / Cleanup In Progress (`https://www.tiktok.com/@hard.r.cycles` — avatar, name & virtual-shop bio live; old posts 2–14 now private, 14 total still listed; mobile app needed for Website/YouTube/Instagram/Lemon8/Facebook links)
+- **Content360 Scheduler (`app.content360.io`):** ✅ Connected (`YouTube`, `Facebook Page`, `Instagram`, `TikTok` — all 4 **Hard R Cycles** channels live alongside existing Motophile LLC channels, zero Motophile accounts altered)
+- **YouTube (`@HardRCycles`):** ✅ Live (`https://www.youtube.com/@HardRCycles` / `UCqS8Bs7xSWCaNtj66Dj3hXA` — avatar, virtual-shop description, and all 5 links live: Website, Instagram, TikTok, Lemon8, Facebook; **1st Short live**; new matching `2560×1440` banner generated at `hard_r_cycles_youtube_banner.png` — manual upload needed in YouTube Studio)
+- **Facebook Page (`Hard R Cycles`):** ✅ Live & Linked to `@hardrcycles` IG (`https://www.facebook.com/profile.php?id=61598280504643` — avatar, custom site-matched shop cover banner, virtual-shop bio, **Learn more** CTA → `hardrcycles.com`, `info@hardrcycles.com`, YouTube/Instagram/TikTok/Lemon8 links, pinned 4-panel **v2** welcome post, and **1st Reel live**)
+- **Instagram (`@hardrcycles`):** ✅ Live & Linked to `Hard R Cycles` FB Page (`https://www.instagram.com/hardrcycles/` — **Business** account, category **Motorcycle Repair Shop**, avatar, name & virtual-shop bio live; **1st Reel live**; mobile app needed for clickable bio links)
+- **TikTok (`@hard.r.cycles`):** ✅ Live (`https://www.tiktok.com/@hard.r.cycles` — avatar, name & virtual-shop bio live; **1st video live**; old posts private, cleanup + links in mobile app)
 - **Lemon8 (`@hard.r.cycles`):** 🟡 Created / Mobile App Setup Needed (`https://www.lemon8-app.com/@hard.r.cycles` — website `hardrcycles.com/`, Instagram `hardrcycles`, and YouTube `hardrcycles` already linked; default avatar, empty bio & missing TikTok/Facebook links; desktop web is view-only)
 - **X / Twitter (`@hardrcycles`):** ⬜ Pending
 
@@ -22,6 +23,14 @@
 | **Instagram** | `https://www.instagram.com/hardrcycles` | 📱 App only | 📱 App only | 📱 App only | — | 📱 App only | 📱 App only |
 | **TikTok** | `https://www.tiktok.com/@hard.r.cycles` | 📱 App only | 📱 App only | 📱 App only | 📱 App only | — | 📱 App only |
 | **Lemon8** | `https://www.lemon8-app.com/@hard.r.cycles` | ✅ | ✅ | 📱 App only | ✅ | 📱 App only | — |
+
+---
+
+## Published Content Log
+| Date | Asset | YouTube | Facebook | Instagram | TikTok | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `2026-12-27` | `HardRCycles_Launch_Reel_9x16.mp4` (`20.5s`, real gameplay) | ✅ [Short](https://www.youtube.com/watch?v=N3kR1fh3-Ww) | ✅ [Reel](https://facebook.com/2486190022189497) | ✅ [Reel](https://www.instagram.com/p/DheJwxih-4v/) | ✅ [`@hard.r.cycles`](https://www.tiktok.com/@hard.r.cycles) | Published via Content360 (0 Motophile accounts targeted) |
+| `2026-12-27` | `hard_r_cycles_welcome_post_v2.png` (4-panel real renders) | — | ✅ [Pinned Post](https://www.facebook.com/permalink.php?story_fbid=pfbid0p3XWUXsxK4GHaiKwzUBhWtk96SFG6cexbMiiSii9v9jEuMoicpvzcJDwKzFrexXHl&id=61598280504643) | — | — | Pinned to Featured on FB Page (old v1 trashed) |
 
 ---
 
