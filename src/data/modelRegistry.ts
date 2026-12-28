@@ -108,7 +108,7 @@ export interface BikeModelConfig {
 
 export const STUNT_LOT_ENV_GLB = '/models/environments/stunt_lot_env.glb';
 export const STUNT_LOT_PROPS_GLB = '/models/environments/stunt_lot_props.glb';
-export const FLAT_TRACK_ENV_GLB = '/models/environments/flat_track_env.glb';
+export const FLAT_TRACK_ENV_GLB = '/models/environments/flat_track_env.glb?v=2';
 export const LAGUNA_SECA_ENV_GLB = '/models/environments/laguna_seca_env.glb';
 
 export type StuntArenaId = 'stunt_lot' | 'flat_track' | 'laguna_seca';
