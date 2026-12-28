@@ -1,11 +1,14 @@
 # Hard R Cycles & Hard R Toons — Social Launch Kit
 
-**Last Updated:** `2026-12-27`
+**Last Updated:** `2026-12-28`
 **Strategy (Locked):** **One `@HardRCycles` account per platform.** Separate character accounts for Dick, V, and Scooter were retired on `2026-12-27` to keep management simple and avoid splitting early reach — characters post in-character directly from `@HardRCycles`.
 
 ## Status Tracker
 - **Domain Email Forwarding (`hardrcycles.com` via ImprovMX):** ✅ Active (`info@`, `dick@`, `v@`, `scooter@hardrcycles.com` → `farah@motophileusa.com`)
-- **Content360 Scheduler (`app.content360.io`):** ✅ Connected (`YouTube`, `Facebook Page`, `Instagram`, `TikTok` — all 4 **Hard R Cycles** channels live alongside existing Motophile LLC channels, zero Motophile accounts altered)
+- **Content360 Scheduler & API (`app.content360.io`):** ✅ Connected & API-verified (`YouTube`: `232265`, `Facebook Page`: `232272`, `Instagram`: `232273`, `TikTok`: `232271` — strictly allowlisted; all 5 Motophile LLC IDs `157137, 157140, 157145, 157155, 232250` hard-blocked).
+  - Local video/image CLI: `D:\HardRToons\tools\publish-content360.mjs` (defaults to `--mode draft`)
+  - Site admin dispatch: `/api/admin/social-dispatch` (`src/lib/content360.ts`)
+  - Outgoing webhook callback: `https://hardrcycles.com/api/webhooks/content360` (set `CONTENT360_WEBHOOK_SECRET` in Content360 & Vercel/env)
 - **YouTube (`@HardRCycles`):** ✅ Live (`https://www.youtube.com/@HardRCycles` / `UCqS8Bs7xSWCaNtj66Dj3hXA` — avatar, virtual-shop description, and all 5 links live: Website, Instagram, TikTok, Lemon8, Facebook; **1st Short live**; new matching `2560×1440` banner generated at `hard_r_cycles_youtube_banner.png` — manual upload needed in YouTube Studio)
 - **Facebook Page (`Hard R Cycles`):** ✅ Live & Linked to `@hardrcycles` IG (`https://www.facebook.com/profile.php?id=61598280504643` — avatar, custom site-matched shop cover banner, virtual-shop bio, **Learn more** CTA → `hardrcycles.com`, `info@hardrcycles.com`, YouTube/Instagram/TikTok/Lemon8 links, pinned 4-panel **v2** welcome post, and **1st Reel live**)
 - **Instagram (`@hardrcycles`):** ✅ Live & Linked to `Hard R Cycles` FB Page (`https://www.instagram.com/hardrcycles/` — **Business** account, category **Motorcycle Repair Shop**, avatar, name & virtual-shop bio live; **1st Reel live**; mobile app needed for clickable bio links)

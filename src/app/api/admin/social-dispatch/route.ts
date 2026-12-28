@@ -7,6 +7,10 @@ import {
   buildOfficialSocialBatch,
   executeOfficialSocialDispatch,
 } from '@/features/skit-madlibs/socialPublisher';
+import {
+  getContent360AccountSummary,
+  isContent360Configured,
+} from '@/lib/content360';
 import { requireAdminAuth } from '@/lib/adminAuth';
 import { getSupabaseAdminClient } from '@/lib/supabaseAdmin';
 
@@ -32,6 +36,9 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     migrationReady: true,
+    content360Configured: isContent360Configured(),
+    content360WebhookConfigured: Boolean(process.env.CONTENT360_WEBHOOK_SECRET?.trim()),
+    content360Accounts: getContent360AccountSummary(),
     dispatches: (data ?? []).map((row) =>
       normalizeSocialDispatch(row as Record<string, unknown>),
     ),
@@ -63,7 +70,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 });
   }
 
-  const mode: 'dry_run' | 'live' = body.mode === 'live' ? 'live' : 'dry_run';
+  const mode: 'dry_run' | 'draft' | 'live' =
+    body.mode === 'live' ? 'live' : body.mode === 'draft' ? 'draft' : 'dry_run';
   const sourceType =
     body.sourceType === 'selfie_winner' || body.sourceType === 'manual'
       ? body.sourceType
@@ -103,7 +111,7 @@ export async function POST(req: NextRequest) {
     siteUrl,
   });
 
-  const results = await executeOfficialSocialDispatch(batch, mode);
+  const results = await executeOfficialSocialDispatch(batch, mode, { title });
 
   const adminDb = getSupabaseAdminClient()!;
   const rowsToInsert = results.map((res) => ({

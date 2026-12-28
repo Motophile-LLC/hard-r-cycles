@@ -115,6 +115,7 @@ export type SocialChannelId = 'hardrcycles' | 'dick' | 'v' | 'scooter';
 
 export type SocialPlatformId =
   | 'youtube'
+  | 'facebook'
   | 'instagram'
   | 'tiktok'
   | 'x'

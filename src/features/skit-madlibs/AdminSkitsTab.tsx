@@ -67,6 +67,8 @@ export function AdminSkitsTab({
   const [newPunchlineLabel, setNewPunchlineLabel] = useState("V's closing roast");
 
   // Official Social Publisher state
+  const [content360Configured, setContent360Configured] = useState(false);
+  const [content360WebhookConfigured, setContent360WebhookConfigured] = useState(false);
   const [socialSourceType, setSocialSourceType] = useState<
     'episode_drop' | 'selfie_winner'
   >('episode_drop');
@@ -106,8 +108,12 @@ export function AdminSkitsTab({
       }
       if (socialRes.ok) {
         const dJson = (await socialRes.json()) as {
+          content360Configured?: boolean;
+          content360WebhookConfigured?: boolean;
           dispatches?: SocialDispatchRecord[];
         };
+        setContent360Configured(Boolean(dJson.content360Configured));
+        setContent360WebhookConfigured(Boolean(dJson.content360WebhookConfigured));
         setDispatches(dJson.dispatches ?? []);
       }
     } catch {
@@ -364,7 +370,7 @@ export function AdminSkitsTab({
     await loadAll();
   };
 
-  const handleSocialDispatch = async (mode: 'dry_run' | 'live') => {
+  const handleSocialDispatch = async (mode: 'dry_run' | 'draft' | 'live') => {
     const latestEp = episodes[0] ?? null;
     const payload =
       socialSourceType === 'episode_drop' && latestEp
@@ -406,12 +412,18 @@ export function AdminSkitsTab({
       return;
     }
     const okCount = (json.results ?? []).filter(
-      (r) => r.status === 'dry_run_ok' || r.status === 'queued' || r.status === 'published',
+      (r) =>
+        r.status === 'dry_run_ok' ||
+        r.status === 'draft' ||
+        r.status === 'queued' ||
+        r.status === 'published',
     ).length;
     onNotice(
       mode === 'dry_run'
-        ? `Official-API Dry Run validated ${okCount}/${json.results?.length ?? 0} channel posts with 3D deep links!`
-        : `Dispatched ${okCount}/${json.results?.length ?? 0} official API posts.`,
+        ? `Dry Run validated ${okCount}/${json.results?.length ?? 0} @HardRCycles posts with 3D deep links!`
+        : mode === 'draft'
+          ? `Saved Content360 draft covering ${okCount}/${json.results?.length ?? 0} @HardRCycles channels.`
+          : `Published/queued ${okCount}/${json.results?.length ?? 0} @HardRCycles posts.`,
     );
     await loadAll();
   };
@@ -805,10 +817,28 @@ export function AdminSkitsTab({
 
         {/* Official-API Multi-Channel Social Publisher */}
         <div className="space-y-3 rounded-2xl border-3 border-black bg-white p-4 shadow-[4px_4px_0px_#000]">
-          <h3 className="flex items-center gap-1.5 text-sm font-black uppercase text-black">
-            <Share2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-            Official-API Social Dispatch (@HardRCycles)
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-sm font-black uppercase text-black">
+              <Share2 className="h-4 w-4 text-emerald-700" aria-hidden="true" />
+              Content360 Social Dispatch (@HardRCycles)
+            </h3>
+            <span
+              className={`rounded-full border border-black px-2 py-0.5 text-[10px] font-black uppercase ${
+                content360Configured
+                  ? 'bg-emerald-300 text-black'
+                  : 'bg-zinc-200 text-zinc-700'
+              }`}
+            >
+              {content360Configured ? 'Content360 API Connected' : 'Not Configured'}
+            </span>
+          </div>
+          <p className="text-[11px] font-bold text-zinc-600">
+            Locked to YT, FB, IG &amp; TikTok (@HardRCycles only — Motophile blocked). Outgoing webhook:{' '}
+            <code className="rounded bg-zinc-100 px-1 text-[10px]">
+              https://hardrcycles.com/api/webhooks/content360
+            </code>{' '}
+            ({content360WebhookConfigured ? 'secret set' : 'secret unset'})
+          </p>
 
           <div className="grid gap-2 sm:grid-cols-2">
             <select
@@ -863,10 +893,18 @@ export function AdminSkitsTab({
             <button
               type="button"
               onClick={() => handleSocialDispatch('dry_run')}
-              className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-amber-300 px-3 text-xs font-black uppercase text-black hover:bg-amber-200"
+              className="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-zinc-100 px-3 text-xs font-black uppercase text-black hover:bg-zinc-200"
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              Run Official-API Dry Run
+              Dry Run
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSocialDispatch('draft')}
+              className="flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-amber-300 px-3 text-xs font-black uppercase text-black hover:bg-amber-200"
+            >
+              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              Save Content360 Draft
             </button>
             <button
               type="button"
@@ -874,36 +912,58 @@ export function AdminSkitsTab({
               className="flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-black bg-zinc-900 px-3 text-xs font-black uppercase text-emerald-300 hover:bg-zinc-800"
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
-              Dispatch Live
+              Publish Now
             </button>
           </div>
 
           {dispatches.length > 0 ? (
             <ul className="max-h-40 space-y-1.5 overflow-y-auto pr-1 text-[11px]">
-              {dispatches.slice(0, 8).map((d) => (
-                <li
-                  key={d.id}
-                  className="rounded-xl border border-zinc-300 bg-amber-50 p-2"
-                >
-                  <div className="flex items-center justify-between font-black">
-                    <span className="uppercase">
-                      @{d.channel_handle} • {d.platform}
-                    </span>
-                    <span
-                      className={`rounded px-1.5 py-0.5 text-[9px] uppercase ${
-                        d.status === 'dry_run_ok' || d.status === 'published' || d.status === 'queued'
-                          ? 'bg-emerald-300 text-black'
-                          : 'bg-red-200 text-red-900'
-                      }`}
-                    >
-                      {d.status}
-                    </span>
-                  </div>
-                  <p className="mt-1 line-clamp-2 font-bold text-zinc-700">
-                    {d.caption}
-                  </p>
-                </li>
-              ))}
+              {dispatches.slice(0, 8).map((d) => {
+                const externalUrl =
+                  typeof d.provider_response?.externalUrl === 'string'
+                    ? d.provider_response.externalUrl
+                    : null;
+                return (
+                  <li
+                    key={d.id}
+                    className="rounded-xl border border-zinc-300 bg-amber-50 p-2"
+                  >
+                    <div className="flex items-center justify-between gap-2 font-black">
+                      <span className="uppercase">
+                        @{d.channel_handle} • {d.platform}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {externalUrl ? (
+                          <a
+                            href={externalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[9px] uppercase text-emerald-800 underline"
+                          >
+                            View Post
+                          </a>
+                        ) : null}
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[9px] uppercase ${
+                            d.status === 'dry_run_ok' ||
+                            d.status === 'published' ||
+                            d.status === 'queued'
+                              ? 'bg-emerald-300 text-black'
+                              : d.status === 'draft'
+                                ? 'bg-amber-300 text-black'
+                                : 'bg-red-200 text-red-900'
+                          }`}
+                        >
+                          {d.status}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="mt-1 line-clamp-2 font-bold text-zinc-700">
+                      {d.caption}
+                    </p>
+                  </li>
+                );
+              })}
             </ul>
           ) : null}
         </div>

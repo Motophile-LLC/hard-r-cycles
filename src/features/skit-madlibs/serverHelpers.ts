@@ -188,6 +188,7 @@ export function normalizeSocialDispatch(
       : 'hardrcycles';
   const platRaw = String(row.platform ?? 'youtube');
   const platform: SocialPlatformId =
+    platRaw === 'facebook' ||
     platRaw === 'instagram' ||
     platRaw === 'tiktok' ||
     platRaw === 'x' ||

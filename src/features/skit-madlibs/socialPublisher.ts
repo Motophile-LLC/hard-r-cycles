@@ -1,3 +1,10 @@
+import {
+  createContent360Post,
+  isContent360Configured,
+  isContent360Platform,
+  uploadRemoteMediaToContent360,
+  type Content360Platform,
+} from '@/lib/content360';
 import type {
   SocialChannelId,
   SocialDispatchStatus,
@@ -112,12 +119,12 @@ export function buildOfficialSocialBatch(
       },
       {
         channel_handle: 'hardrcycles',
-        platform: 'x',
+        platform: 'facebook',
         deep_link_url: selfieLink,
         media_url: mediaUrl,
         caption: clampCaption(
           `Congrats ${winner} on winning "${input.title}" in the ${boothLabel} booth! Snap yours in the 3D shop: ${selfieLink}`,
-          'x',
+          'facebook',
         ),
       },
     ];
@@ -133,11 +140,11 @@ export function buildOfficialSocialBatch(
 
   const deepLinks = {
     youtube: `${baseUrl}/?${dropQuery}`,
+    facebook: `${baseUrl}/?${dropQuery}&ref=fb`,
     instagram: input.dropSku
       ? `${baseUrl}/?dept=apparel&drop=${encodeURIComponent(input.dropSku)}&ref=v`
       : `${baseUrl}/?dept=apparel&ref=v`,
     tiktok: `${baseUrl}/?dept=skit&ref=scooter`,
-    x: `${baseUrl}/?dept=skit&ref=dick`,
   };
 
   return [
@@ -149,6 +156,16 @@ export function buildOfficialSocialBatch(
       caption: clampCaption(
         `NEW EPISODE: "${input.title}" — ${writersText}! ${input.summary} Watch on Shop TV & write next week's skit with Dick, V & Scooter: ${deepLinks.youtube}`,
         'youtube',
+      ),
+    },
+    {
+      channel_handle: 'hardrcycles',
+      platform: 'facebook',
+      deep_link_url: deepLinks.facebook,
+      media_url: mediaUrl,
+      caption: clampCaption(
+        `NEW EPISODE: "${input.title}" — ${writersText}! ${input.summary} Jump into the 3D shop & help write next week's skit: ${deepLinks.facebook}`,
+        'facebook',
       ),
     },
     {
@@ -171,16 +188,6 @@ export function buildOfficialSocialBatch(
         'tiktok',
       ),
     },
-    {
-      channel_handle: 'hardrcycles',
-      platform: 'x',
-      deep_link_url: deepLinks.x,
-      media_url: mediaUrl,
-      caption: clampCaption(
-        `"${input.title}" is live. ${writersText} somehow made it past HR. Write next week's gag or quit loitering: ${deepLinks.x}`,
-        'x',
-      ),
-    },
   ];
 }
 
@@ -191,14 +198,23 @@ export interface OfficialDispatchAttemptResult {
   provider_response: Record<string, unknown>;
 }
 
+export interface OfficialDispatchOptions {
+  title?: string;
+  scheduleDate?: string;
+  scheduleTime?: string;
+  timezone?: string;
+}
+
 export async function executeOfficialSocialDispatch(
   drafts: SocialDraftItem[],
-  mode: 'dry_run' | 'live',
+  mode: 'dry_run' | 'draft' | 'live',
+  opts: OfficialDispatchOptions = {},
 ): Promise<OfficialDispatchAttemptResult[]> {
   const apiUrl = process.env.SOCIAL_PUBLISHER_API_URL?.trim() || '';
   const apiKey = process.env.SOCIAL_PUBLISHER_API_KEY?.trim() || '';
 
   const results: OfficialDispatchAttemptResult[] = [];
+  const validDrafts: SocialDraftItem[] = [];
 
   for (const item of drafts) {
     const validDeepLink = /^https?:\/\/\S+$/i.test(item.deep_link_url);
@@ -239,16 +255,158 @@ export async function executeOfficialSocialDispatch(
       continue;
     }
 
-    // Live Official Publishing API dispatch (configured via SOCIAL_PUBLISHER_API_URL + API_KEY)
+    validDrafts.push(item);
+  }
+
+  if (mode === 'dry_run' || validDrafts.length === 0) {
+    return results;
+  }
+
+  // Preferred path: Content360 (Mixpost API) strictly locked to the 4 @HardRCycles accounts
+  if (isContent360Configured()) {
+    const c360Drafts = validDrafts.filter((d) => isContent360Platform(d.platform));
+    const otherDrafts = validDrafts.filter((d) => !isContent360Platform(d.platform));
+
+    for (const skipped of otherDrafts) {
+      results.push({
+        item: skipped,
+        status: 'failed',
+        external_post_id: null,
+        provider_response: {
+          provider: 'content360',
+          mode,
+          skipped: true,
+          error: `Platform "${skipped.platform}" is not connected in Content360.`,
+        },
+      });
+    }
+
+    if (c360Drafts.length > 0) {
+      const mediaUrl = c360Drafts.find((d) => d.media_url)?.media_url ?? null;
+      let uploadedMediaId: number | null = null;
+      let isVideo = false;
+      let mediaError: string | null = null;
+
+      if (mediaUrl) {
+        try {
+          const uploaded = await uploadRemoteMediaToContent360(mediaUrl);
+          uploadedMediaId = uploaded.id;
+          isVideo = uploaded.isVideo;
+        } catch (err) {
+          mediaError =
+            err instanceof Error ? err.message : 'Failed uploading media to Content360.';
+        }
+      }
+
+      if (mediaError) {
+        for (const item of c360Drafts) {
+          results.push({
+            item,
+            status: 'failed',
+            external_post_id: null,
+            provider_response: {
+              provider: 'content360',
+              mode,
+              error: mediaError,
+            },
+          });
+        }
+        return results;
+      }
+
+      const compatibleDrafts: SocialDraftItem[] = [];
+      for (const item of c360Drafts) {
+        if ((item.platform === 'youtube' || item.platform === 'tiktok') && !isVideo) {
+          results.push({
+            item,
+            status: 'failed',
+            external_post_id: null,
+            provider_response: {
+              provider: 'content360',
+              mode,
+              skipped: true,
+              error: `Skipped ${item.platform}: requires a video attachment (.mp4/.mov).`,
+            },
+          });
+          continue;
+        }
+        compatibleDrafts.push(item);
+      }
+
+      if (compatibleDrafts.length === 0) {
+        return results;
+      }
+
+      const platforms = compatibleDrafts.map((d) => d.platform as Content360Platform);
+      const platformCaptions: Partial<Record<Content360Platform, string>> = {};
+      for (const d of compatibleDrafts) {
+        platformCaptions[d.platform as Content360Platform] = d.caption;
+      }
+
+      try {
+        const postRes = await createContent360Post({
+          platforms,
+          baseCaption: compatibleDrafts[0].caption,
+          platformCaptions,
+          youtubeTitle: opts.title,
+          mediaId: uploadedMediaId,
+          isVideo,
+          mode,
+          scheduleDate: opts.scheduleDate,
+          scheduleTime: opts.scheduleTime,
+          timezone: opts.timezone,
+        });
+
+        const externalId = postRes.postUuid ?? postRes.postId;
+        for (const item of compatibleDrafts) {
+          results.push({
+            item,
+            status: postRes.ok ? (mode === 'draft' ? 'draft' : 'queued') : 'failed',
+            external_post_id: postRes.ok ? externalId : null,
+            provider_response: {
+              provider: 'content360',
+              mode,
+              httpStatus: postRes.httpStatus,
+              postId: postRes.postId,
+              postUuid: postRes.postUuid,
+              content360Status: postRes.status,
+              dashboardUrl: postRes.dashboardUrl,
+              mediaUploaded: uploadedMediaId !== null,
+              isVideo,
+            },
+          });
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Content360 post creation failed.';
+        for (const item of compatibleDrafts) {
+          results.push({
+            item,
+            status: 'failed',
+            external_post_id: null,
+            provider_response: {
+              provider: 'content360',
+              mode,
+              error: msg,
+            },
+          });
+        }
+      }
+    }
+
+    return results;
+  }
+
+  for (const item of validDrafts) {
+    // Fallback generic publishing API dispatch (SOCIAL_PUBLISHER_API_URL + API_KEY)
     if (!apiUrl || !apiKey) {
       results.push({
         item,
         status: 'failed',
         external_post_id: null,
         provider_response: {
-          mode: 'live',
+          mode,
           error:
-            'Official publishing API credentials not configured (set SOCIAL_PUBLISHER_API_URL and SOCIAL_PUBLISHER_API_KEY). Run Dry Run or connect official scheduler API first.',
+            'No publishing API configured (set CONTENT360_WORKSPACE_ID + CONTENT360_ACCESS_TOKEN, or SOCIAL_PUBLISHER_API_URL + SOCIAL_PUBLISHER_API_KEY).',
         },
       });
       continue;
@@ -279,7 +437,7 @@ export async function executeOfficialSocialDispatch(
           status: 'failed',
           external_post_id: null,
           provider_response: {
-            mode: 'live',
+            mode,
             httpStatus: res.status,
             response: rawJson,
           },
@@ -293,10 +451,10 @@ export async function executeOfficialSocialDispatch(
               : `ext-${Date.now().toString(36)}`;
         results.push({
           item,
-          status: 'queued',
+          status: mode === 'draft' ? 'draft' : 'queued',
           external_post_id: postId,
           provider_response: {
-            mode: 'live',
+            mode,
             httpStatus: res.status,
             response: rawJson,
           },
@@ -308,7 +466,7 @@ export async function executeOfficialSocialDispatch(
         status: 'failed',
         external_post_id: null,
         provider_response: {
-          mode: 'live',
+          mode,
           error: err instanceof Error ? err.message : 'Network error calling official API.',
         },
       });
