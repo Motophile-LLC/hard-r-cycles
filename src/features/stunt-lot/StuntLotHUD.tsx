@@ -787,7 +787,10 @@ export function StuntLotHUD() {
           <div className="pointer-events-auto flex shrink-0 items-center gap-1">
             <button
               type="button"
-              onClick={() => void handleToggleClipRecord()}
+              onClick={() => {
+                setToolsMenuOpen(false);
+                void handleToggleClipRecord();
+              }}
               aria-label={isRecordingClip ? 'Stop recording clip' : 'Record 10 second clip'}
               className={`flex h-8 cursor-pointer items-center gap-1 rounded-lg border-2 border-black px-2 text-[10px] font-black uppercase shadow-[2px_2px_0px_#000] ${
                 isRecordingClip ? 'bg-red-500 text-white animate-pulse' : 'bg-rose-400/95 text-black'
@@ -807,7 +810,10 @@ export function StuntLotHUD() {
             </button>
             <button
               type="button"
-              onClick={() => void handleToggleFullscreen()}
+              onClick={() => {
+                setToolsMenuOpen(false);
+                void handleToggleFullscreen();
+              }}
               title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
               aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
               className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border-2 border-black bg-zinc-950/80 text-white shadow-[2px_2px_0px_#000] backdrop-blur-sm"
@@ -921,243 +927,571 @@ export function StuntLotHUD() {
           ) : null}
         </div>
       ) : (
-        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
-        {/* Left: Shop + Garage Trigger */}
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              useGameStore.getState().clearActiveTestRide();
-              useShopStore.getState().exitStuntLotToFloor();
-            }}
-            aria-label="Back to Shop"
-            className="flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-white px-2 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200 sm:px-2.5"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Shop</span>
-          </button>
+        <>
+          {/* A. Portrait Phone & Tablet Top Bar (< 1024px): Action Row + Separate Telemetry Strip */}
+          <div className="flex w-full flex-col gap-1.5 lg:hidden [--target-size:40px]">
+            {/* Row 1: Action Bar */}
+            <div className="relative flex w-full items-center justify-between gap-1.5">
+              {/* Left Group */}
+              <div className="pointer-events-auto flex min-w-0 items-center gap-1 sm:gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    useGameStore.getState().clearActiveTestRide();
+                    useShopStore.getState().exitStuntLotToFloor();
+                  }}
+                  aria-label="Back to Shop"
+                  className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-black bg-white text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200 sm:w-auto sm:px-2.5"
+                >
+                  <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">Shop</span>
+                </button>
 
-          <button
-            type="button"
-            onClick={() => useStuntStore.getState().setGarageOpen(true)}
-            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border-3 border-black bg-amber-300 px-2.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200"
-          >
-            <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="max-w-[78px] truncate sm:max-w-none">{activeArena.shortLabel}</span>
-            <span className="hidden rounded bg-black/85 px-1.5 py-0.5 text-[9px] text-amber-300 lg:inline">
-              {activeBike.displayName.replace('T-Bar ', '')}
-            </span>
-          </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    useStuntStore.getState().setGarageOpen(true);
+                  }}
+                  className="flex h-10 min-w-0 cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-amber-300 px-2 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200 sm:px-2.5"
+                >
+                  <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{activeArena.shortLabel}</span>
+                </button>
 
-          <button
-            type="button"
-            onClick={() => useStuntStore.getState().setGarageOpen(true)}
-            title={roomCode ? `Crew Room: ${roomCode}` : 'Public Lobby — tap to switch'}
-            className="hidden h-9 cursor-pointer items-center gap-1.5 rounded-xl border-3 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-white shadow-[3px_3px_0px_#000] hover:bg-zinc-800 sm:flex"
-          >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                mpStatus === 'live'
-                  ? 'bg-emerald-400 animate-pulse'
-                  : mpStatus === 'connecting'
-                    ? 'bg-amber-300'
-                    : 'bg-zinc-500'
-              }`}
-              aria-hidden="true"
-            />
-            <span>{roomCode ? `CREW ${roomCode}` : 'LIVE'}</span>
-            <span className="font-mono text-emerald-300">{onlineCount}</span>
-          </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    useStuntStore.getState().setGarageOpen(true);
+                  }}
+                  title={roomCode ? `Crew Room: ${roomCode}` : 'Public Lobby — tap to switch'}
+                  className="hidden h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-white shadow-[3px_3px_0px_#000] hover:bg-zinc-800 sm:flex"
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      mpStatus === 'live'
+                        ? 'bg-emerald-400 animate-pulse'
+                        : mpStatus === 'connecting'
+                          ? 'bg-amber-300'
+                          : 'bg-zinc-500'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>{roomCode ? `CREW ${roomCode}` : 'LIVE'}</span>
+                  <span className="font-mono text-emerald-300">{onlineCount}</span>
+                </button>
 
-          <button
-            type="button"
-            onClick={() => setRaceSetupOpen(true)}
-            title="Start a joinable race"
-            className="flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-emerald-400 px-2 text-[10px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-emerald-300 sm:px-2.5"
-          >
-            <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Race</span>
-          </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    setRaceSetupOpen(true);
+                  }}
+                  title="Start a joinable race"
+                  className="hidden h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-emerald-400 px-2.5 text-[10px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-emerald-300 sm:flex"
+                >
+                  <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Race</span>
+                </button>
+              </div>
 
-          {tuningBuff ? (
-            <span className="hidden items-center gap-1 rounded-xl border-2 border-black bg-emerald-400 px-2 py-1 text-[10px] font-black uppercase text-black shadow-[2px_2px_0px_#000] xl:inline-flex">
-              <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-              {tuningBuff === 'tuned_engine' ? 'Tuned +15%' : 'Tires +20%'}
-            </span>
-          ) : null}
-        </div>
+              {/* Right Group */}
+              <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    useStuntStore.getState().cycleCameraMode();
+                  }}
+                  title="Cycle Camera [C]"
+                  className="hidden h-10 cursor-pointer items-center gap-1 rounded-xl border-2 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-sky-300 shadow-[3px_3px_0px_#000] hover:bg-zinc-800 md:flex"
+                >
+                  <span>{CAMERA_LABELS[cameraMode]}</span>
+                </button>
 
-        {/* Center Compact Telemetry Capsule */}
-        <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-2xl border-3 border-black bg-zinc-900/95 px-2.5 py-1 text-white shadow-[3px_3px_0px_#000] sm:gap-3 sm:px-3.5 sm:py-1.5">
-          {arenaId !== 'stunt_lot' ? (
-            <div className="flex items-center gap-1.5 border-r border-zinc-700 pr-2 text-sky-300 sm:pr-3">
-              <span className="font-mono text-xs font-black sm:text-sm">L{lapCount + 1}</span>
-              <span className="font-mono text-xs font-black text-white sm:text-sm">
-                {formatLapClock(currentLapSeconds)}
-              </span>
-              {bestLapSeconds !== null ? (
-                <span className="hidden text-[10px] font-black text-emerald-400 md:inline">
-                  BEST {formatLapClock(bestLapSeconds)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    setCamSpotsOpen((v) => !v);
+                  }}
+                  title="Camera Spots & Portable Tripod [P]"
+                  aria-label="Open Camera Modules"
+                  className={`flex h-10 w-10 cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-black text-[10px] font-black uppercase shadow-[3px_3px_0px_#000] sm:w-auto sm:px-2 ${
+                    camSpotsOpen || cameraMode === 'module'
+                      ? 'bg-orange-400 text-black'
+                      : 'bg-zinc-900 text-amber-300 hover:bg-zinc-800'
+                  }`}
+                >
+                  <Clapperboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">Spots</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsMenuOpen(false);
+                    void handleToggleClipRecord();
+                  }}
+                  title="Record 10s Social Clip [V]"
+                  aria-label={isRecordingClip ? 'Stop recording clip' : 'Record 10 second clip'}
+                  className={`flex h-10 cursor-pointer items-center gap-1 rounded-xl border-2 border-black px-2.5 text-[10px] font-black uppercase shadow-[3px_3px_0px_#000] ${
+                    isRecordingClip
+                      ? 'bg-red-500 text-white animate-pulse'
+                      : 'bg-rose-400 text-black hover:bg-rose-300'
+                  }`}
+                >
+                  {isRecordingClip ? (
+                    <>
+                      <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                      <span className="font-mono">0:{clipElapsedSec.toString().padStart(2, '0')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Rec</span>
+                    </>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setToolsMenuOpen((v) => !v)}
+                  aria-label="More Controls"
+                  aria-expanded={toolsMenuOpen}
+                  className={`flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border-2 border-black shadow-[3px_3px_0px_#000] ${
+                    toolsMenuOpen ? 'bg-amber-300 text-black' : 'bg-zinc-900 text-white hover:bg-zinc-800'
+                  }`}
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              {/* Expandable Tools Drawer */}
+              {toolsMenuOpen ? (
+                <div className="pointer-events-auto absolute top-full right-0 z-30 mt-1.5 grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-black bg-amber-50/95 p-2 text-black shadow-[4px_4px_0px_#000] backdrop-blur-sm [--target-size:36px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      useStuntStore.getState().cycleCameraMode();
+                      setToolsMenuOpen(false);
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-sky-300"
+                  >
+                    <span>Cam: {CAMERA_LABELS[cameraMode]}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      handleDropPortableCam();
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-sky-300 px-2.5 text-[10px] font-black uppercase text-black"
+                  >
+                    <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Tripod</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      setRaceSetupOpen(true);
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-emerald-400 px-2.5 text-[10px] font-black uppercase text-black"
+                  >
+                    <Flag className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Race</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      void handleActionSnapshot();
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-sky-400 px-2.5 text-[10px] font-black uppercase text-black"
+                  >
+                    <Camera className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{snapshotSaved ? 'Saved!' : 'Photo'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      toggleLeaderboard();
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-amber-200 px-2.5 text-[10px] font-black uppercase text-black"
+                  >
+                    <Trophy className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Ranks</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !useStuntStore.getState().audioEnabled;
+                      useStuntStore.getState().toggleAudioEnabled();
+                      stuntAudio.unlock();
+                      stuntAudio.setMuted(!next);
+                      setToolsMenuOpen(false);
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-emerald-300"
+                  >
+                    {audioEnabled ? (
+                      <Volume2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <VolumeX className="h-3 w-3 shrink-0 text-zinc-400" aria-hidden="true" />
+                    )}
+                    <span>{audioEnabled ? 'Audio' : 'Muted'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      useStuntStore.getState().setGarageOpen(true);
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-white"
+                  >
+                    <span
+                      className={`h-2 w-2 shrink-0 rounded-full ${
+                        mpStatus === 'live'
+                          ? 'bg-emerald-400 animate-pulse'
+                          : mpStatus === 'connecting'
+                            ? 'bg-amber-300'
+                            : 'bg-zinc-500'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">
+                      {roomCode ? `CREW ${roomCode}` : `LIVE ${onlineCount}`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setToolsMenuOpen(false);
+                      void handleToggleFullscreen();
+                    }}
+                    className="flex h-9 cursor-pointer items-center gap-1 rounded-lg border-2 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-white"
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Maximize2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{isFullscreen ? 'Exit FS' : 'Fullscreen'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      useStuntStore.getState().triggerBikeReset();
+                      setToolsMenuOpen(false);
+                    }}
+                    className="col-span-2 flex h-9 cursor-pointer items-center justify-center gap-1 rounded-lg border-2 border-black bg-white px-2.5 text-[10px] font-black uppercase text-black"
+                  >
+                    <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Reset Bike</span>
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Row 2: Slim Centered Telemetry Strip */}
+            <div className="flex w-full justify-center">
+              <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-xl border-2 border-black bg-zinc-900/92 px-2.5 py-1 text-white shadow-[3px_3px_0px_#000] backdrop-blur-sm">
+                {arenaId !== 'stunt_lot' ? (
+                  <div className="flex items-center gap-1.5 border-r border-zinc-700 pr-2 text-sky-300">
+                    <span className="font-mono text-xs font-black">L{lapCount + 1}</span>
+                    <span className="font-mono text-xs font-black text-white">
+                      {formatLapClock(currentLapSeconds)}
+                    </span>
+                    {bestLapSeconds !== null ? (
+                      <span className="text-[10px] font-black text-emerald-400">
+                        BEST {formatLapClock(bestLapSeconds)}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {mode === 'jam_2m' ? (
+                  <div className="flex items-center gap-1 border-r border-zinc-700 pr-2 text-amber-300">
+                    <Timer className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="font-mono text-xs font-black">
+                      {formatClock(timeLeftSeconds)}
+                    </span>
+                  </div>
+                ) : null}
+
+                <div className="flex items-center gap-1">
+                  <Trophy className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                  <span className="font-mono text-xs font-black text-amber-300">
+                    {totalScore.toLocaleString()}
+                  </span>
+                </div>
+
+                <div className="border-l border-zinc-700 pl-2 font-mono text-xs font-black text-emerald-300">
+                  {speedMph} <span className="text-[9px] text-zinc-400">MPH</span>
+                </div>
+
+                {isDrifting ? (
+                  <span
+                    className={`rounded-md border border-black px-1.5 py-0.5 text-[9px] font-black uppercase text-black ${
+                      nearDriftCar ? 'bg-emerald-400' : 'bg-orange-400'
+                    }`}
+                  >
+                    {nearDriftCar ? 'Car 2X' : 'Drift'}
+                  </span>
+                ) : null}
+
+                {tuningBuff ? (
+                  <span className="inline-flex items-center gap-0.5 rounded-md border border-black bg-emerald-400 px-1.5 py-0.5 text-[9px] font-black uppercase text-black">
+                    <Zap className="h-2.5 w-2.5" aria-hidden="true" />
+                    {tuningBuff === 'tuned_engine' ? 'Tuned +15%' : 'Tires +20%'}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+          </div>
+
+          {/* B. Desktop / Wide Landscape Top Bar (>= 1024px) */}
+          <div className="hidden items-center justify-between gap-2 lg:flex [--target-size:36px]">
+            {/* Left: Shop + Garage Trigger */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  useGameStore.getState().clearActiveTestRide();
+                  useShopStore.getState().exitStuntLotToFloor();
+                }}
+                aria-label="Back to Shop"
+                className="flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-white px-2 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200 xl:px-2.5"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden xl:inline">Shop</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => useStuntStore.getState().setGarageOpen(true)}
+                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border-3 border-black bg-amber-300 px-2.5 text-[11px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200"
+              >
+                <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{activeArena.shortLabel}</span>
+                <span className="hidden rounded bg-black/85 px-1.5 py-0.5 text-[9px] text-amber-300 2xl:inline">
+                  {activeBike.displayName.replace('T-Bar ', '')}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => useStuntStore.getState().setGarageOpen(true)}
+                title={roomCode ? `Crew Room: ${roomCode}` : 'Public Lobby — tap to switch'}
+                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border-3 border-black bg-zinc-900 px-2.5 text-[10px] font-black uppercase text-white shadow-[3px_3px_0px_#000] hover:bg-zinc-800"
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    mpStatus === 'live'
+                      ? 'bg-emerald-400 animate-pulse'
+                      : mpStatus === 'connecting'
+                        ? 'bg-amber-300'
+                        : 'bg-zinc-500'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span>{roomCode ? `CREW ${roomCode}` : 'LIVE'}</span>
+                <span className="font-mono text-emerald-300">{onlineCount}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setRaceSetupOpen(true)}
+                title="Start a joinable race"
+                className="flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-emerald-400 px-2 text-[10px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-emerald-300 xl:px-2.5"
+              >
+                <Flag className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden xl:inline">Race</span>
+              </button>
+
+              {tuningBuff ? (
+                <span className="hidden items-center gap-1 rounded-xl border-2 border-black bg-emerald-400 px-2 py-1 text-[10px] font-black uppercase text-black shadow-[2px_2px_0px_#000] 2xl:inline-flex">
+                  <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tuningBuff === 'tuned_engine' ? 'Tuned +15%' : 'Tires +20%'}
                 </span>
               ) : null}
             </div>
-          ) : null}
 
-          {mode === 'jam_2m' ? (
-            <div className="flex items-center gap-1 border-r border-zinc-700 pr-2 text-amber-300 sm:pr-3">
-              <Timer className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
-              <span className="font-mono text-xs font-black sm:text-sm">
-                {formatClock(timeLeftSeconds)}
-              </span>
+            {/* Center Compact Telemetry Capsule */}
+            <div className="pointer-events-auto flex min-w-0 items-center gap-2.5 rounded-2xl border-3 border-black bg-zinc-900/95 px-3 py-1.5 text-white shadow-[3px_3px_0px_#000] xl:gap-3 xl:px-3.5">
+              {arenaId !== 'stunt_lot' ? (
+                <div className="flex items-center gap-1.5 border-r border-zinc-700 pr-2.5 text-sky-300 xl:pr-3">
+                  <span className="font-mono text-sm font-black">L{lapCount + 1}</span>
+                  <span className="font-mono text-sm font-black text-white">
+                    {formatLapClock(currentLapSeconds)}
+                  </span>
+                  {bestLapSeconds !== null ? (
+                    <span className="hidden text-[10px] font-black text-emerald-400 xl:inline">
+                      BEST {formatLapClock(bestLapSeconds)}
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {mode === 'jam_2m' ? (
+                <div className="flex items-center gap-1 border-r border-zinc-700 pr-2.5 text-amber-300 xl:pr-3">
+                  <Timer className="h-4 w-4" aria-hidden="true" />
+                  <span className="font-mono text-sm font-black">
+                    {formatClock(timeLeftSeconds)}
+                  </span>
+                </div>
+              ) : null}
+
+              <div className="flex items-center gap-1">
+                <Trophy className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                <span className="font-mono text-base font-black text-amber-300">
+                  {totalScore.toLocaleString()}
+                </span>
+              </div>
+
+              <div className="border-l border-zinc-700 pl-2.5 font-mono text-sm font-black text-emerald-300 xl:pl-3">
+                {speedMph} <span className="text-[9px] text-zinc-400">MPH</span>
+              </div>
+
+              {isDrifting ? (
+                <span
+                  className={`rounded-md border border-black px-1.5 py-0.5 text-[9px] font-black uppercase text-black ${
+                    nearDriftCar ? 'bg-emerald-400' : 'bg-orange-400'
+                  }`}
+                >
+                  {nearDriftCar ? 'Car 2X' : 'Drift'}
+                </span>
+              ) : null}
             </div>
-          ) : null}
 
-          <div className="flex items-center gap-1">
-            <Trophy className="h-3.5 w-3.5 text-amber-400 sm:h-4 sm:w-4" aria-hidden="true" />
-            <span className="font-mono text-sm font-black text-amber-300 sm:text-base">
-              {totalScore.toLocaleString()}
-            </span>
+            {/* Right: Cam | Spots | Rec | Photo | Ranks | Audio | FS | Reset */}
+            <div className="pointer-events-auto flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => useStuntStore.getState().cycleCameraMode()}
+                title="Cycle Camera [C]"
+                className="flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-zinc-900 px-2 text-[10px] font-black uppercase text-sky-300 shadow-[3px_3px_0px_#000] hover:bg-zinc-800"
+              >
+                <span className="hidden xl:inline">Cam:</span>
+                <span>{CAMERA_LABELS[cameraMode]}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCamSpotsOpen((v) => !v)}
+                title="Camera Spots & Portable Tripod [P]"
+                aria-label="Open Camera Modules"
+                className={`flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black px-2 text-[10px] font-black uppercase shadow-[3px_3px_0px_#000] ${
+                  camSpotsOpen || cameraMode === 'module'
+                    ? 'bg-orange-400 text-black'
+                    : 'bg-zinc-900 text-amber-300 hover:bg-zinc-800'
+                }`}
+              >
+                <Clapperboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>Spots</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleClipRecord()}
+                title="Record 10s Social Clip [V]"
+                aria-label={isRecordingClip ? 'Stop recording clip' : 'Record 10 second clip'}
+                className={`flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black px-2 text-[10px] font-black uppercase shadow-[3px_3px_0px_#000] ${
+                  isRecordingClip
+                    ? 'bg-red-500 text-white animate-pulse'
+                    : 'bg-rose-400 text-black hover:bg-rose-300'
+                }`}
+              >
+                {isRecordingClip ? (
+                  <>
+                    <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                    <span className="font-mono">0:{clipElapsedSec.toString().padStart(2, '0')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Video className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Rec</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleActionSnapshot}
+                title="Snap Action Photo PNG"
+                aria-label="Snap Action Photo"
+                className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-3 border-black bg-sky-400 px-2 text-[10px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-sky-300"
+              >
+                {snapshotSaved ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span className="hidden xl:inline">{snapshotSaved ? 'Saved!' : 'Photo'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleLeaderboard}
+                aria-label="Top Runs Leaderboard"
+                className="flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-amber-300 px-2 text-[10px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200"
+              >
+                <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">Ranks</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !useStuntStore.getState().audioEnabled;
+                  useStuntStore.getState().toggleAudioEnabled();
+                  stuntAudio.unlock();
+                  stuntAudio.setMuted(!next);
+                }}
+                title={audioEnabled ? 'Mute Engine & SFX' : 'Unmute Engine & SFX'}
+                aria-label={audioEnabled ? 'Mute audio' : 'Unmute audio'}
+                className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-3 border-black shadow-[3px_3px_0px_#000] ${
+                  audioEnabled
+                    ? 'bg-zinc-900 text-emerald-300 hover:bg-zinc-800'
+                    : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
+                }`}
+              >
+                {audioEnabled ? (
+                  <Volume2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <VolumeX className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleToggleFullscreen()}
+                title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-3 border-black bg-zinc-900 text-white shadow-[3px_3px_0px_#000] hover:bg-zinc-800"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => useStuntStore.getState().triggerBikeReset()}
+                title="Reset Bike [R]"
+                aria-label="Reset Bike"
+                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-3 border-black bg-white text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200"
+              >
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </div>
-
-          <div className="border-l border-zinc-700 pl-2 font-mono text-xs font-black text-emerald-300 sm:pl-3 sm:text-sm">
-            {speedMph} <span className="text-[9px] text-zinc-400">MPH</span>
-          </div>
-
-          {isDrifting ? (
-            <span
-              className={`hidden rounded-md border border-black px-1.5 py-0.5 text-[9px] font-black uppercase text-black sm:inline ${
-                nearDriftCar ? 'bg-emerald-400' : 'bg-orange-400'
-              }`}
-            >
-              {nearDriftCar ? 'Car 2X' : 'Drift'}
-            </span>
-          ) : null}
-        </div>
-
-        {/* Right: Cam | Rec | Photo | Ranks | Reset */}
-        <div className="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-1.5">
-          <button
-            type="button"
-            onClick={() => useStuntStore.getState().cycleCameraMode()}
-            title="Cycle Camera [C]"
-            className="flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-zinc-900 px-2 text-[10px] font-black uppercase text-sky-300 shadow-[3px_3px_0px_#000] hover:bg-zinc-800"
-          >
-            <span className="hidden sm:inline">Cam:</span>
-            <span>{CAMERA_LABELS[cameraMode]}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCamSpotsOpen((v) => !v)}
-            title="Camera Spots & Portable Tripod [P]"
-            aria-label="Open Camera Modules"
-            className={`flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black px-2 text-[10px] font-black uppercase shadow-[3px_3px_0px_#000] ${
-              camSpotsOpen || cameraMode === 'module'
-                ? 'bg-orange-400 text-black'
-                : 'bg-zinc-900 text-amber-300 hover:bg-zinc-800'
-            }`}
-          >
-            <Clapperboard className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Spots</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleToggleClipRecord()}
-            title="Record 10s Social Clip [V]"
-            aria-label={isRecordingClip ? 'Stop recording clip' : 'Record 10 second clip'}
-            className={`flex h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black px-2 text-[10px] font-black uppercase shadow-[3px_3px_0px_#000] ${
-              isRecordingClip
-                ? 'bg-red-500 text-white animate-pulse'
-                : 'bg-rose-400 text-black hover:bg-rose-300'
-            }`}
-          >
-            {isRecordingClip ? (
-              <>
-                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
-                <span className="font-mono">0:{clipElapsedSec.toString().padStart(2, '0')}</span>
-              </>
-            ) : (
-              <>
-                <Video className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Rec</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleActionSnapshot}
-            title="Snap Action Photo PNG"
-            aria-label="Snap Action Photo"
-            className="flex h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border-3 border-black bg-sky-400 px-2 text-[10px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-sky-300"
-          >
-            {snapshotSaved ? (
-              <Check className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span className="hidden md:inline">{snapshotSaved ? 'Saved!' : 'Photo'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleLeaderboard}
-            aria-label="Top Runs Leaderboard"
-            className="hidden h-9 cursor-pointer items-center gap-1 rounded-xl border-3 border-black bg-amber-300 px-2 text-[10px] font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200 sm:flex"
-          >
-            <Trophy className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">Ranks</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              const next = !useStuntStore.getState().audioEnabled;
-              useStuntStore.getState().toggleAudioEnabled();
-              stuntAudio.unlock();
-              stuntAudio.setMuted(!next);
-            }}
-            title={audioEnabled ? 'Mute Engine & SFX' : 'Unmute Engine & SFX'}
-            aria-label={audioEnabled ? 'Mute audio' : 'Unmute audio'}
-            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-3 border-black shadow-[3px_3px_0px_#000] ${
-              audioEnabled
-                ? 'bg-zinc-900 text-emerald-300 hover:bg-zinc-800'
-                : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'
-            }`}
-          >
-            {audioEnabled ? (
-              <Volume2 className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <VolumeX className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => void handleToggleFullscreen()}
-            title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-            aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-3 border-black bg-zinc-900 text-white shadow-[3px_3px_0px_#000] hover:bg-zinc-800"
-          >
-            {isFullscreen ? (
-              <Minimize2 className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Maximize2 className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => useStuntStore.getState().triggerBikeReset()}
-            title="Reset Bike [R]"
-            aria-label="Reset Bike"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl border-3 border-black bg-white text-black shadow-[3px_3px_0px_#000] hover:bg-amber-200"
-          >
-            <RotateCcw className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+        </>
       )}
 
         {/* Top-Aligned Status & Camera Exit Pills (never block the center of the screen) */}
