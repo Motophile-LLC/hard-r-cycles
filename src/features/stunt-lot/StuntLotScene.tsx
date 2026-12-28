@@ -29,6 +29,248 @@ import { StuntMultiplayerBridge } from './stuntMultiplayer';
 import { StuntClipCaptureRig } from './stuntVirtualCamera';
 import { TyPaceSetterAI } from './TyPaceSetterAI';
 import { useStuntStore } from './useStuntStore';
+import { useCoarsePointer } from '@/utils/useCoarsePointer';
+
+interface ArenaLookConfig {
+  zenith: string;
+  mid: string;
+  horizon: string;
+  fogColor: string;
+  sunPos: [number, number, number];
+  sunColor: string;
+  sunIntensity: number;
+  hemiSky: string;
+  hemiGround: string;
+  hemiIntensity: number;
+  rimColor: string;
+  rimIntensity: number;
+  exposure: number;
+}
+
+const ARENA_LOOK_CONFIG: Record<'stunt_lot' | 'flat_track' | 'laguna_seca', ArenaLookConfig> = {
+  stunt_lot: {
+    zenith: '#2b4d7d',
+    mid: '#c8845d',
+    horizon: '#efb06a',
+    fogColor: '#dba272',
+    sunPos: [54, 34, 42],
+    sunColor: '#ffc882',
+    sunIntensity: 2.55,
+    hemiSky: '#ffd9b0',
+    hemiGround: '#2f3d57',
+    hemiIntensity: 0.72,
+    rimColor: '#ffb76b',
+    rimIntensity: 0.62,
+    exposure: 1.05,
+  },
+  flat_track: {
+    zenith: '#213961',
+    mid: '#b56c4a',
+    horizon: '#e69b54',
+    fogColor: '#cf9164',
+    sunPos: [62, 32, 48],
+    sunColor: '#ffc076',
+    sunIntensity: 2.5,
+    hemiSky: '#ffd2a3',
+    hemiGround: '#2c354c',
+    hemiIntensity: 0.68,
+    rimColor: '#ffad5e',
+    rimIntensity: 0.64,
+    exposure: 1.05,
+  },
+  laguna_seca: {
+    zenith: '#192a4f',
+    mid: '#8e4f54',
+    horizon: '#df8f50',
+    fogColor: '#b57a62',
+    sunPos: [260, 145, 220],
+    sunColor: '#ffba6e',
+    sunIntensity: 2.45,
+    hemiSky: '#f5c09b',
+    hemiGround: '#262e48',
+    hemiIntensity: 0.64,
+    rimColor: '#ffa858',
+    rimIntensity: 0.7,
+    exposure: 1.05,
+  },
+};
+
+function createGlowSpriteTexture(): THREE.CanvasTexture {
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const half = size / 2;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    grad.addColorStop(0.0, 'rgba(255,255,255,0.92)');
+    grad.addColorStop(0.3, 'rgba(255,255,255,0.4)');
+    grad.addColorStop(0.68, 'rgba(255,255,255,0.1)');
+    grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+interface GlowHaloSpec {
+  pos: [number, number, number];
+  color: string;
+  scale: number;
+  opacity: number;
+}
+
+function GlowHaloSprites({ halos }: { halos: GlowHaloSpec[] }) {
+  const { texture, materials } = useMemo(() => {
+    const tex = createGlowSpriteTexture();
+    const mats = halos.map(
+      (h) =>
+        new THREE.SpriteMaterial({
+          map: tex,
+          color: h.color,
+          transparent: true,
+          opacity: h.opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+    );
+    return { texture: tex, materials: mats };
+  }, [halos]);
+
+  useEffect(() => {
+    return () => {
+      texture.dispose();
+      for (const m of materials) m.dispose();
+    };
+  }, [texture, materials]);
+
+  if (halos.length === 0) return null;
+
+  return (
+    <group>
+      {halos.map((h, idx) => (
+        <sprite
+          key={`track-halo-${idx}`}
+          position={h.pos}
+          scale={[h.scale, h.scale, 1]}
+          material={materials[idx]}
+          raycast={() => null}
+        />
+      ))}
+    </group>
+  );
+}
+
+function TrackGoldenHourEnv({ exposure }: { exposure: number }) {
+  const { gl, scene } = useThree();
+
+  useEffect(() => {
+    const prevEnv = scene.environment;
+    const prevExposure = gl.toneMappingExposure;
+
+    const pmrem = new THREE.PMREMGenerator(gl);
+    pmrem.compileEquirectangularShader();
+
+    const envScene = new THREE.Scene();
+    const disposables: Array<{ dispose: () => void }> = [];
+
+    const skyGeo = new THREE.SphereGeometry(20, 16, 12);
+    const skyMat = new THREE.MeshBasicMaterial({ color: '#141a26', side: THREE.BackSide });
+    envScene.add(new THREE.Mesh(skyGeo, skyMat));
+    disposables.push(skyGeo, skyMat);
+
+    const cards: Array<{
+      size: [number, number];
+      pos: [number, number, number];
+      rot: [number, number, number];
+      color: string;
+    }> = [
+      { size: [26, 5.5], pos: [12, 2.0, 0], rot: [0, -Math.PI / 2, 0], color: '#ffb563' },
+      { size: [22, 8], pos: [-10, 7.5, 4], rot: [Math.PI / 6, Math.PI / 2, 0], color: '#5a79a8' },
+      { size: [18, 4.5], pos: [0, 11, -1], rot: [Math.PI / 2, 0, 0], color: '#ffe3a3' },
+    ];
+    for (const c of cards) {
+      const geo = new THREE.PlaneGeometry(c.size[0], c.size[1]);
+      const mat = new THREE.MeshBasicMaterial({ color: c.color, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(c.pos[0], c.pos[1], c.pos[2]);
+      mesh.rotation.set(c.rot[0], c.rot[1], c.rot[2]);
+      envScene.add(mesh);
+      disposables.push(geo, mat);
+    }
+
+    const envRT = pmrem.fromScene(envScene, 0.04);
+    scene.environment = envRT.texture;
+    gl.toneMappingExposure = exposure;
+
+    return () => {
+      scene.environment = prevEnv;
+      gl.toneMappingExposure = prevExposure;
+      envRT.dispose();
+      pmrem.dispose();
+      for (const d of disposables) d.dispose();
+    };
+  }, [gl, scene, exposure]);
+
+  return null;
+}
+
+function GoldenHourSkyDome({
+  radius,
+  zenith,
+  mid,
+  horizon,
+}: {
+  radius: number;
+  zenith: string;
+  mid: string;
+  horizon: string;
+}) {
+  const { geometry, material } = useMemo(() => {
+    const geo = new THREE.SphereGeometry(radius, 16, 10);
+    const pos = geo.attributes.position;
+    const colors = new Float32Array(pos.count * 3);
+    const cHor = new THREE.Color(horizon);
+    const cMid = new THREE.Color(mid);
+    const cZen = new THREE.Color(zenith);
+    const tmp = new THREE.Color();
+
+    for (let i = 0; i < pos.count; i++) {
+      const ny = THREE.MathUtils.clamp(pos.getY(i) / radius, 0, 1);
+      if (ny < 0.25) {
+        tmp.lerpColors(cHor, cMid, ny / 0.25);
+      } else {
+        tmp.lerpColors(cMid, cZen, (ny - 0.25) / 0.75);
+      }
+      colors[i * 3] = tmp.r;
+      colors[i * 3 + 1] = tmp.g;
+      colors[i * 3 + 2] = tmp.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    const mat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      toneMapped: false,
+    });
+    return { geometry: geo, material: mat };
+  }, [radius, zenith, mid, horizon]);
+
+  useEffect(() => {
+    return () => {
+      geometry.dispose();
+      material.dispose();
+    };
+  }, [geometry, material]);
+
+  return <mesh geometry={geometry} material={material} raycast={() => null} />;
+}
 
 function StuntSnapshotBridge() {
   const { gl, scene, camera } = useThree();
@@ -304,6 +546,9 @@ const ENV_PRESERVE_EMISSIVE = new Set([
   'Mat_Stunt_Bay_Glow',
   'Mat_Stunt_Headlight_Glow',
 ]);
+const ENV_GLOSSY_MATS = new Set(['Mat_Stunt_Chrome', 'Mat_Stunt_Aluminum']);
+const ENV_BACKLIT_SIGNS = new Set(['Mat_Stunt_Sign_Header', 'Mat_Stunt_Sign_Portal']);
+const ENV_PRESERVE_ALL = new Set([...ENV_PRESERVE_EMISSIVE, ...ENV_GLOSSY_MATS]);
 const ENV_SKIP_EDGE_SUBSTRINGS = [
   'asphalt',
   'gravel',
@@ -377,12 +622,18 @@ function StuntLotEnvironment() {
       edgeThresholdAngle: 30,
       castShadow: true,
       receiveShadow: true,
-      preserveMaterialNames: ENV_PRESERVE_EMISSIVE,
+      preserveMaterialNames: ENV_PRESERVE_ALL,
       skipEdgeSubstrings: ENV_SKIP_EDGE_SUBSTRINGS,
       materialColorOverrides: STUNT_ENV_MATERIAL_COLORS,
     });
 
-    // Configure alpha-cutout chain-link fence panels, non-shadow ground/clutter meshes, and emissive lenses
+    const halos: GlowHaloSpec[] = [];
+    const upgradedMats: THREE.Material[] = [];
+    const box = new THREE.Box3();
+    const center = new THREE.Vector3();
+    copy.updateMatrixWorld(true);
+
+    // Configure alpha-cutout chain-link fence panels, non-shadow ground/clutter meshes, glossy metals, backlit signs, and emissive halos
     copy.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh) || !obj.visible) return;
       if (obj.userData.__hardrOutlineHelper) return;
@@ -394,9 +645,9 @@ function StuntLotEnvironment() {
       }
       obj.raycast = () => null;
 
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const m of mats) {
-        if (!m) continue;
+      const applyMat = (m: THREE.Material): THREE.Material => {
+        if (!m) return m;
+        const baseName = m.name.replace(/_Toon$/, '').replace(/\.\d+$/, '');
         if (m.name.toLowerCase().includes('chainlink')) {
           m.transparent = false;
           m.alphaTest = 0.45;
@@ -404,19 +655,54 @@ function StuntLotEnvironment() {
           m.side = THREE.DoubleSide;
           m.needsUpdate = true;
           obj.castShadow = false;
-        } else if (ENV_PRESERVE_EMISSIVE.has(m.name)) {
+        } else if (ENV_PRESERVE_EMISSIVE.has(baseName)) {
           const matAny = m as THREE.Material & { toneMapped?: boolean };
           matAny.toneMapped = false;
           matAny.needsUpdate = true;
+          if ((baseName === 'Mat_Stunt_Flood_Glow' || baseName === 'Mat_Stunt_Bay_Glow') && halos.length < 16) {
+            box.setFromObject(obj);
+            box.getCenter(center);
+            halos.push({
+              pos: [center.x, center.y, center.z],
+              color: baseName === 'Mat_Stunt_Bay_Glow' ? '#ffcf70' : '#ffeaad',
+              scale: baseName === 'Mat_Stunt_Bay_Glow' ? 2.4 : 3.4,
+              opacity: 0.28,
+            });
+          }
+        } else if (ENV_GLOSSY_MATS.has(baseName)) {
+          const hex = STUNT_ENV_MATERIAL_COLORS[baseName] ?? '#cbd5e1';
+          const std = new THREE.MeshStandardMaterial({
+            name: `${baseName}_Gloss`,
+            color: hex,
+            metalness: 0.78,
+            roughness: 0.22,
+            envMapIntensity: 1.3,
+          });
+          upgradedMats.push(std);
+          return std;
+        } else if (ENV_BACKLIT_SIGNS.has(baseName) && m instanceof THREE.MeshToonMaterial) {
+          m.emissive = new THREE.Color('#ffe8c2');
+          m.emissiveMap = m.map;
+          m.emissiveIntensity = 0.35;
+          m.needsUpdate = true;
         }
+        return m;
+      };
+
+      if (Array.isArray(obj.material)) {
+        obj.material = obj.material.map(applyMat);
+      } else if (obj.material) {
+        obj.material = applyMat(obj.material);
       }
     });
 
     const result = buildBatchedStaticScene(copy);
     return {
       group: result.group,
+      halos,
       dispose: () => {
         result.dispose();
+        for (const m of upgradedMats) m.dispose();
         cleanupCel();
       },
     };
@@ -426,7 +712,12 @@ function StuntLotEnvironment() {
     return () => batched.dispose();
   }, [batched]);
 
-  return <primitive object={batched.group} />;
+  return (
+    <>
+      <primitive object={batched.group} />
+      <GlowHaloSprites halos={batched.halos} />
+    </>
+  );
 }
 
 function BurnoutPitTargetRing() {
@@ -509,6 +800,12 @@ const TRACK_PRESERVE_EMISSIVE = new Set([
   'Mat_LS_Neon_Gold',
   'Mat_LS_Race_Light',
 ]);
+const TRACK_GLOSSY_MATS = new Set([
+  'Mat_FT_Aluminum',
+  'Mat_LS_Alum_Tower',
+  'Mat_LS_Facade_Glass',
+]);
+const TRACK_BACKLIT_SIGNS = new Set(['Mat_LS_Broadway_Sign']);
 const TRACK_SKIP_EDGE_SUBSTRINGS = [
   'track_surface',
   'track_asphalt',
@@ -571,8 +868,8 @@ function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
         ? upgradeFlatTrackSurfaces(copy, maxAnisotropy)
         : null;
     const preserveMaterialNames = dirtUpgrade
-      ? new Set([...TRACK_PRESERVE_EMISSIVE, ...dirtUpgrade.preserveMaterialNames])
-      : TRACK_PRESERVE_EMISSIVE;
+      ? new Set([...TRACK_PRESERVE_EMISSIVE, ...TRACK_GLOSSY_MATS, ...dirtUpgrade.preserveMaterialNames])
+      : new Set([...TRACK_PRESERVE_EMISSIVE, ...TRACK_GLOSSY_MATS]);
 
     const cleanupCel = applyHardRCelMaterial(copy, {
       addEdgeOutlines: true,
@@ -583,6 +880,12 @@ function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
       skipEdgeSubstrings: TRACK_SKIP_EDGE_SUBSTRINGS,
       materialColorOverrides: TRACK_ENV_MATERIAL_COLORS,
     });
+
+    const halos: GlowHaloSpec[] = [];
+    const upgradedMats: THREE.Material[] = [];
+    const box = new THREE.Box3();
+    const center = new THREE.Vector3();
+    copy.updateMatrixWorld(true);
 
     copy.traverse((obj) => {
       if (!(obj instanceof THREE.Mesh) || obj.userData.__hardrOutlineHelper) return;
@@ -603,21 +906,68 @@ function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
       }
       obj.raycast = () => null;
 
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const m of mats) {
-        if (m && TRACK_PRESERVE_EMISSIVE.has(m.name)) {
+      const applyMat = (m: THREE.Material): THREE.Material => {
+        if (!m) return m;
+        const baseName = m.name.replace(/_Toon$/, '').replace(/\.\d+$/, '');
+        if (TRACK_PRESERVE_EMISSIVE.has(baseName)) {
           const matAny = m as THREE.Material & { toneMapped?: boolean };
           matAny.toneMapped = false;
           matAny.needsUpdate = true;
+          if (halos.length < 16) {
+            box.setFromObject(obj);
+            box.getCenter(center);
+            const haloColor =
+              baseName === 'Mat_LS_Neon_Cyan'
+                ? '#38e8ff'
+                : baseName === 'Mat_LS_Neon_Pink'
+                  ? '#ff4da6'
+                  : baseName === 'Mat_LS_Neon_Gold'
+                    ? '#ffd24c'
+                    : '#fff0bd';
+            halos.push({
+              pos: [center.x, center.y, center.z],
+              color: haloColor,
+              scale: baseName === 'Mat_FT_Flood_Glow' ? 6.5 : 5.5,
+              opacity: baseName === 'Mat_FT_Flood_Glow' ? 0.34 : 0.24,
+            });
+          }
+        } else if (TRACK_GLOSSY_MATS.has(baseName)) {
+          const isGlass = baseName === 'Mat_LS_Facade_Glass';
+          const stdSource = m as THREE.MeshStandardMaterial;
+          const hex = TRACK_ENV_MATERIAL_COLORS[baseName] ?? '#cbd5e1';
+          const std = new THREE.MeshStandardMaterial({
+            name: `${baseName}_Gloss`,
+            color: stdSource.map ? '#ffffff' : hex,
+            map: stdSource.map ?? null,
+            metalness: isGlass ? 0.42 : 0.78,
+            roughness: 0.22,
+            envMapIntensity: 1.3,
+          });
+          upgradedMats.push(std);
+          return std;
+        } else if (TRACK_BACKLIT_SIGNS.has(baseName) && m instanceof THREE.MeshToonMaterial) {
+          m.emissive = new THREE.Color('#ffe8c2');
+          m.emissiveMap = m.map;
+          m.emissiveIntensity = 0.35;
+          m.needsUpdate = true;
         }
+        return m;
+      };
+
+      if (Array.isArray(obj.material)) {
+        obj.material = obj.material.map(applyMat);
+      } else if (obj.material) {
+        obj.material = applyMat(obj.material);
       }
     });
 
     const result = buildBatchedStaticScene(copy);
     return {
       group: result.group,
+      halos,
       dispose: () => {
         result.dispose();
+        for (const m of upgradedMats) m.dispose();
         cleanupCel();
         dirtUpgrade?.dispose();
       },
@@ -675,6 +1025,7 @@ function TrackArenaEnvironment({ glbPath }: { glbPath: string }) {
   return (
     <>
       <primitive object={batched.group} />
+      <GlowHaloSprites halos={batched.halos} />
       <RigidBody type="fixed" colliders={false} friction={0} restitution={0.05}>
         {colliderGeos.map((c) => (
           <TrimeshCollider
@@ -725,11 +1076,20 @@ export function StuntLotScene() {
 
   const isStuntLot = arenaId === 'stunt_lot';
   const isLaguna = arenaId === 'laguna_seca';
+  const isTouch = useCoarsePointer();
+  const look = ARENA_LOOK_CONFIG[arenaId];
 
   return (
     <>
-      <color attach="background" args={['#38bdf8']} />
-      <fog attach="fog" args={['#bae6fd', arenaCfg.fogNear, arenaCfg.fogFar]} />
+      <color attach="background" args={[look.horizon]} />
+      <fog attach="fog" args={[look.fogColor, arenaCfg.fogNear, arenaCfg.fogFar]} />
+      <GoldenHourSkyDome
+        radius={arenaCfg.cameraFar * 0.85}
+        zenith={look.zenith}
+        mid={look.mid}
+        horizon={look.horizon}
+      />
+      <TrackGoldenHourEnv exposure={look.exposure} />
       <ArenaCameraFarSync far={arenaCfg.cameraFar} />
       <StuntSnapshotBridge />
       <StuntMultiplayerBridge />
@@ -737,15 +1097,14 @@ export function StuntLotScene() {
       {isStuntLot ? <TyPaceSetterAI /> : null}
       <StuntCameraModulesLayer />
 
-      {/* Crisp late-afternoon outdoor California sun & shadows */}
-      <ambientLight intensity={0.85} color="#fff7ed" />
-      <hemisphereLight args={['#bae6fd', '#3f3f46', 0.55]} />
+      {/* Crisp golden-hour outdoor sun, cool sky fill & warm separation rim */}
+      <hemisphereLight args={[look.hemiSky, look.hemiGround, look.hemiIntensity]} />
       <directionalLight
-        position={isLaguna ? [280, 320, 260] : [36, 54, 30]}
-        intensity={2.2}
-        color="#fffbeb"
+        position={look.sunPos}
+        intensity={look.sunIntensity}
+        color={look.sunColor}
         castShadow={!isLaguna}
-        shadow-mapSize={[1024, 1024]}
+        shadow-mapSize={isTouch ? [1024, 1024] : [2048, 2048]}
         shadow-camera-near={1}
         shadow-camera-far={isStuntLot ? 190 : 320}
         shadow-camera-left={isStuntLot ? -68 : -110}
@@ -753,7 +1112,11 @@ export function StuntLotScene() {
         shadow-camera-top={isStuntLot ? 68 : 110}
         shadow-camera-bottom={isStuntLot ? -68 : -110}
         shadow-bias={-0.0004}
+        shadow-normalBias={0.032}
+        shadow-radius={1.5}
       />
+      <directionalLight position={[-60, 40, -45]} intensity={0.42} color="#7ea8e8" />
+      <directionalLight position={[-45, 22, 65]} intensity={look.rimIntensity} color={look.rimColor} />
 
       {isStuntLot ? (
         <>

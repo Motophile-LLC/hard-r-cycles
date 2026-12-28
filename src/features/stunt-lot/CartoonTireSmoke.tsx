@@ -17,16 +17,16 @@ interface SmokePalette {
 
 const SMOKE_PALETTES: Record<SmokeSurfaceKind, SmokePalette> = {
   asphalt: {
-    litColor: '#d6cfc2',
-    shadowColor: '#4c5057',
+    litColor: '#dfd3c0',
+    shadowColor: '#434a58',
     freshLitColor: '#a89886',
     freshShadowColor: '#302d2b',
     outlineColor: '#141416',
     speckColor: '#171619',
   },
   gp_tarmac: {
-    litColor: '#d6cfc2',
-    shadowColor: '#4c5057',
+    litColor: '#dfd3c0',
+    shadowColor: '#434a58',
     freshLitColor: '#a89886',
     freshShadowColor: '#302d2b',
     outlineColor: '#141416',
@@ -46,7 +46,7 @@ const VARIANT_COUNT = 4;
 const TARGET_RADIUS = 0.48;
 const OUTLINE_WIDTH = 0.038;
 const STEP_THRESHOLD = 0.14;
-const SUN_DIR = new THREE.Vector3(36, 54, 30).normalize();
+const SUN_DIR = new THREE.Vector3(54, 34, 42).normalize();
 const FORWARD_Z = new THREE.Vector3(0, 0, 1);
 
 interface PuffLobe {
