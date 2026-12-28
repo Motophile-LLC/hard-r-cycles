@@ -90,6 +90,27 @@ const EMISSIVE_MATS = new Set([
   'Mat_Screen_Cyan',
   'Mat_Arcade_Screen',
   'Mat_Arcade_Marquee',
+  'Mat_H3_Open_Neon',
+  'Mat_H3_LED_Green',
+  'Mat_H3_Wall_Screen',
+  'Mat_Atlas_Pin_Glow',
+  'Mat_Atlas_Pin_Gold',
+  'Mat_Bike_TailLight_Emissive',
+]);
+
+const BACKLIT_SIGN_MATS = new Set(['Mat_Sign_Logo', 'Mat_DP_Sign_StuntLot']);
+
+const GLOSSY_CHROME_MATS = new Set([
+  'Mat_Chrome',
+  'Mat_Hero_Chrome',
+  'Mat_H2_Chrome',
+  'Mat_H3_Chrome',
+  'Mat_DP_Chrome',
+  'Mat_Brass',
+  'Mat_Hero_Brass',
+  'Mat_DP_Brass',
+  'Mat_Bike_Gold_Fork',
+  'Mat_DP_Visor_Dark',
 ]);
 
 const SKIP_EDGE_PREFIXES = [
@@ -215,6 +236,7 @@ const HIDDEN_SHOP_EXACT = new Set([
   'hero_lift_b1_oil_pool',
   'hero_lift_b2_oil_pool',
   'hero_lift_b3_oil_pool',
+  'fx_sunbeam_entry_card',
 ]);
 
 const HIDDEN_SHOP_PREFIXES = [
@@ -296,11 +318,33 @@ function convertToCartoonMaterial(
       : (std.color?.clone() ?? new THREE.Color('#cccccc'));
 
   let nextMat: THREE.Material;
-  if (EMISSIVE_MATS.has(matName)) {
+  if (EMISSIVE_MATS.has(matName) || EMISSIVE_MATS.has(baseMatName)) {
+    const emissiveColor =
+      !map && baseMatName === 'Mat_Edison_Bulb' ? new THREE.Color('#ffe896') : baseColor;
     nextMat = new THREE.MeshBasicMaterial({
-      color: baseColor,
+      color: emissiveColor,
       map,
       toneMapped: false,
+    });
+  } else if (GLOSSY_CHROME_MATS.has(baseMatName)) {
+    const isVisor = baseMatName === 'Mat_DP_Visor_Dark';
+    nextMat = new THREE.MeshStandardMaterial({
+      color: baseColor,
+      map,
+      metalness: isVisor ? 0.35 : 0.82,
+      roughness: isVisor ? 0.16 : 0.22,
+      envMapIntensity: 1.25,
+      side: zone === 'oneway_wall' ? THREE.FrontSide : std.side,
+    });
+  } else if (BACKLIT_SIGN_MATS.has(baseMatName)) {
+    nextMat = new THREE.MeshToonMaterial({
+      color: baseColor,
+      map,
+      gradientMap: TOON_GRADIENT_MAP,
+      emissive: new THREE.Color('#fff4dc'),
+      emissiveMap: map,
+      emissiveIntensity: 0.35,
+      side: zone === 'oneway_wall' ? THREE.FrontSide : std.side,
     });
   } else if (matName === 'Mat_Frosted_Glass' || (std.transparent && std.opacity < 0.99)) {
     nextMat = new THREE.MeshStandardMaterial({

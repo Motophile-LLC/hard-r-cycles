@@ -1,7 +1,8 @@
 'use client';
 
+import { ContactShadows } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { ShopWallAtlas3D } from '@/features/atlas/ShopWallAtlas3D';
 import { registerShopCanvasCapturer } from '@/features/selfie-contest/canvasCaptureBridge';
@@ -115,36 +116,202 @@ function DealershipCameraRig() {
   return null;
 }
 
+const LAMP_HALO_SPECS: Array<{
+  pos: [number, number, number];
+  color: string;
+  scale: number;
+  opacity: number;
+}> = [
+  { pos: [4.95, 3.64, -3.15], color: '#ffdf9a', scale: 0.85, opacity: 0.32 },
+  { pos: [4.95, 3.64, 0.35], color: '#ffdf9a', scale: 0.85, opacity: 0.32 },
+  { pos: [4.95, 3.64, 3.85], color: '#ffdf9a', scale: 0.85, opacity: 0.32 },
+  { pos: [-1.45, 3.6, -2.95], color: '#ffdf9a', scale: 0.78, opacity: 0.3 },
+  { pos: [0.55, 3.6, -2.95], color: '#ffdf9a', scale: 0.78, opacity: 0.3 },
+  { pos: [-7.18, 1.66, 5.45], color: '#ff5b36', scale: 0.65, opacity: 0.34 },
+];
+
+function ShopGoldenHourEnv() {
+  const { gl, scene } = useThree();
+
+  useEffect(() => {
+    const prevEnv = scene.environment;
+    const prevExposure = gl.toneMappingExposure;
+
+    const pmrem = new THREE.PMREMGenerator(gl);
+    pmrem.compileEquirectangularShader();
+
+    const envScene = new THREE.Scene();
+    const disposables: Array<{ dispose: () => void }> = [];
+
+    const skyGeo = new THREE.SphereGeometry(20, 16, 12);
+    const skyMat = new THREE.MeshBasicMaterial({ color: '#11161f', side: THREE.BackSide });
+    envScene.add(new THREE.Mesh(skyGeo, skyMat));
+    disposables.push(skyGeo, skyMat);
+
+    const cardSpecs: Array<{
+      size: [number, number];
+      pos: [number, number, number];
+      rot: [number, number, number];
+      color: string;
+    }> = [
+      // Warm golden-hour horizon band
+      { size: [26, 5.5], pos: [12, 2.2, 0], rot: [0, -Math.PI / 2, 0], color: '#ffb563' },
+      // Cool steel-blue upper fill card
+      { size: [22, 8], pos: [-10, 7.5, 4], rot: [Math.PI / 6, Math.PI / 2, 0], color: '#5a79a8' },
+      // Warm tungsten overhead strip
+      { size: [18, 4.5], pos: [0, 11, -1], rot: [Math.PI / 2, 0, 0], color: '#ffe3a3' },
+    ];
+
+    for (const card of cardSpecs) {
+      const geo = new THREE.PlaneGeometry(card.size[0], card.size[1]);
+      const mat = new THREE.MeshBasicMaterial({ color: card.color, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(card.pos[0], card.pos[1], card.pos[2]);
+      mesh.rotation.set(card.rot[0], card.rot[1], card.rot[2]);
+      envScene.add(mesh);
+      disposables.push(geo, mat);
+    }
+
+    const envRT = pmrem.fromScene(envScene, 0.04);
+    scene.environment = envRT.texture;
+    gl.toneMappingExposure = 1.06;
+
+    return () => {
+      scene.environment = prevEnv;
+      gl.toneMappingExposure = prevExposure;
+      envRT.dispose();
+      pmrem.dispose();
+      for (const d of disposables) d.dispose();
+    };
+  }, [gl, scene]);
+
+  return null;
+}
+
+function ShopLampHalos() {
+  const { texture, materials } = useMemo(() => {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const half = size / 2;
+      const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+      grad.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+      grad.addColorStop(0.28, 'rgba(255,255,255,0.42)');
+      grad.addColorStop(0.65, 'rgba(255,255,255,0.1)');
+      grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+
+    const mats = LAMP_HALO_SPECS.map(
+      (spec) =>
+        new THREE.SpriteMaterial({
+          map: tex,
+          color: spec.color,
+          transparent: true,
+          opacity: spec.opacity,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          toneMapped: false,
+        }),
+    );
+
+    return { texture: tex, materials: mats };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      texture.dispose();
+      for (const m of materials) m.dispose();
+    };
+  }, [texture, materials]);
+
+  return (
+    <group>
+      {LAMP_HALO_SPECS.map((spec, idx) => (
+        <sprite
+          key={`lamp-halo-${idx}`}
+          position={spec.pos}
+          scale={[spec.scale, spec.scale, 1]}
+          material={materials[idx]}
+          raycast={() => null}
+        />
+      ))}
+    </group>
+  );
+}
+
 export function DealershipScene() {
   const isTouch = useCoarsePointer();
 
   return (
     <>
-      <color attach="background" args={['#1a2026']} />
+      <color attach="background" args={['#141922']} />
       <DealershipCameraRig />
       <ShopSnapshotBridge />
+      <ShopGoldenHourEnv />
 
-      {/* Warm tungsten comic-garage lighting aligned with hardr_shop_master.blend */}
-      <ambientLight intensity={0.85} color="#fff7ed" />
+      {/* Golden-hour comic-garage lighting aligned with hardr_shop_master.blend */}
+      <hemisphereLight args={['#ffdcb0', '#2b3954', 0.72]} />
       <directionalLight
-        position={[7, 12, 8]}
-        intensity={2.0}
-        color="#fff5e4"
+        position={[11, 9.5, 10]}
+        intensity={2.4}
+        color="#ffd093"
         castShadow
         shadow-mapSize={isTouch ? [1024, 1024] : [2048, 2048]}
         shadow-camera-near={1}
-        shadow-camera-far={34}
-        shadow-camera-left={-11}
-        shadow-camera-right={11}
-        shadow-camera-top={10}
-        shadow-camera-bottom={-10}
-        shadow-bias={-0.0005}
+        shadow-camera-far={36}
+        shadow-camera-left={-11.5}
+        shadow-camera-right={11.5}
+        shadow-camera-top={10.5}
+        shadow-camera-bottom={-10.5}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.025}
+        shadow-radius={1.5}
       />
-      <pointLight position={[-5.5, 3.6, -0.5]} intensity={1.5} distance={11} color="#ffe4b5" />
-      <pointLight position={[-0.5, 3.6, -3.0]} intensity={1.7} distance={11} color="#ffe4b5" />
-      <pointLight position={[5.0, 3.7, 0.0]} intensity={1.8} distance={12} color="#ffe4b5" />
+      <directionalLight position={[-9, 7, 6]} intensity={0.46} color="#8ab4f8" />
+      <directionalLight position={[10, 4.5, -5]} intensity={0.65} color="#ffc478" />
+      <pointLight
+        position={[-5.5, 3.6, -0.5]}
+        intensity={1.55}
+        distance={11}
+        decay={1.6}
+        color="#ffdda6"
+      />
+      <pointLight
+        position={[-0.5, 3.6, -3.0]}
+        intensity={1.75}
+        distance={11}
+        decay={1.6}
+        color="#ffdda6"
+      />
+      <pointLight
+        position={[5.0, 3.7, 0.0]}
+        intensity={1.95}
+        distance={11}
+        decay={1.6}
+        color="#ffdda6"
+      />
 
       <MasterShopModel />
+      <ShopLampHalos />
+
+      <ContactShadows
+        position={[0, 0.022, 0]}
+        opacity={0.42}
+        scale={20}
+        blur={1.6}
+        far={2.4}
+        resolution={isTouch ? 256 : 512}
+        frames={1}
+        color="#0c1018"
+      />
 
       {/* Live interactive 3D boards & rolling CRT TV integrated into the master shop */}
       <ShopWallAtlas3D position={[-8.08, 2.42, 3.85]} rotationY={Math.PI / 2} />
