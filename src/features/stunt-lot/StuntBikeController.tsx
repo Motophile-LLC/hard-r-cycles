@@ -1598,10 +1598,16 @@ export function StuntBikeController() {
     }
 
     // Feed live procedural Web Audio engine + tire screech/roost synth
-    const liveMph = Math.round(Math.hypot(planarVelRef.current.x, planarVelRef.current.y) * 2.237);
+    const liveSpeedMph = Math.hypot(planarVelRef.current.x, planarVelRef.current.y) * 2.237;
+    const liveMph = Math.round(liveSpeedMph);
     stuntAudio.updateFrame({
-      speedMph: liveMph,
+      speedMph: liveSpeedMph,
       throttle,
+      brake,
+      maxSpeedMph: maxForwardSpeed * 2.237,
+      bikeCategory: bikeStats.category,
+      dt,
+      revClutch: raceCountdownLocked ? stuntControls.throttle : 0,
       isWheelie: wheelieDeg > 14,
       isDrifting: activeDrift,
       isDonut: isDonutBurnout,

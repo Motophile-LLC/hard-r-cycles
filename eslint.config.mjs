@@ -10,7 +10,7 @@ const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
-    ignores: ['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'public/draco/**'],
+    ignores: ['.next/**', 'out/**', 'build/**', 'next-env.d.ts', 'public/draco/**', 'public/audio/**'],
   },
 ];
 
