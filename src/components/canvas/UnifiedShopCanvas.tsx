@@ -94,7 +94,7 @@ export function UnifiedShopCanvas() {
       }}
     >
       <Canvas
-        shadows
+        shadows="percentage"
         dpr={isTouch ? [1, 1.25] : [1, 1.5]}
         camera={{ position: [10.6, 12.2, 15.4], fov: 35, near: 0.1, far: 280 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}

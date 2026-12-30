@@ -16,6 +16,7 @@ import { CartoonTireSmoke, type SmokeSurfaceKind } from './CartoonTireSmoke';
 import { DirtTrackRoost } from './DirtTrackRoost';
 import { remoteRidersMap } from './stuntMultiplayer';
 import { useStuntStore, type RemotePeerMeta } from './useStuntStore';
+import { BikeNightLights } from './TrackNightLights';
 
 function RemoteRiderNameTag({ handle }: { handle: string }) {
   const texture = useMemo(() => {
@@ -208,6 +209,7 @@ function RemoteRiderBike({
           </mesh>
 
           <group ref={tiltGroupRef}>
+            <BikeNightLights wheelbase={BIKE_MODELS[peer.bikeId].wheelbase} hasLightPool={false} />
             <MotorcycleModel3D
               bikeId={peer.bikeId}
               wheelSpinRef={wheelSpinRef}

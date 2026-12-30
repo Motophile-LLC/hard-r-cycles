@@ -1,6 +1,6 @@
 'use client';
 
-import { Flag, Play, Trophy, Users, X } from 'lucide-react';
+import { Clock, Flag, Moon, Play, Sun, Trophy, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   BIKE_MODELS,
@@ -8,6 +8,7 @@ import {
   type StuntArenaId,
 } from '@/data/modelRegistry';
 import { stuntAudio } from './stuntAudioEngine';
+import type { StuntTimeOfDayMode } from './nashvilleSky';
 import {
   getOrCreateLocalPeerId,
   hostRaceLobby,
@@ -15,11 +16,23 @@ import {
   leaveOrCancelRace,
   startRaceCountdown,
   updateHostRaceLaps,
+  updateHostRaceTimeOfDay,
 } from './stuntMultiplayer';
 import { useStuntStore, type RaceEntrant } from './useStuntStore';
 
 const RACE_TRACKS: StuntArenaId[] = ['flat_track', 'laguna_seca'];
 const LAP_OPTIONS = [1, 3, 5] as const;
+const TOD_OPTIONS: ReadonlyArray<{ id: StuntTimeOfDayMode; label: string; shortLabel: string }> = [
+  { id: 'live', label: 'Nashville Live', shortLabel: 'Live' },
+  { id: 'day', label: 'Day', shortLabel: 'Day' },
+  { id: 'night', label: 'Night', shortLabel: 'Night' },
+];
+
+function formatRaceTodLabel(mode: StuntTimeOfDayMode | undefined): string {
+  if (mode === 'day') return 'Day';
+  if (mode === 'night') return 'Night';
+  return 'Nashville Live';
+}
 
 function sortEntrantsByStanding(entrants: RaceEntrant[]): RaceEntrant[] {
   return [...entrants].sort((a, b) => {
@@ -49,26 +62,36 @@ export function RaceSetupModal({
   onClose: () => void;
 }) {
   const arenaId = useStuntStore((s) => s.arenaId);
+  const roomCode = useStuntStore((s) => s.roomCode);
+  const roomTimeOfDay = useStuntStore((s) => s.roomTimeOfDay);
   const [selectedTrack, setSelectedTrack] = useState<StuntArenaId>(
     arenaId === 'stunt_lot' ? 'flat_track' : arenaId,
   );
   const [selectedLaps, setSelectedLaps] = useState<number>(3);
+  const [pickedTod, setPickedTod] = useState<StuntTimeOfDayMode | null>(null);
+  const selectedTod = pickedTod ?? (roomCode ? roomTimeOfDay : 'live');
 
   if (!open) return null;
+
+  const handleClose = () => {
+    setPickedTod(null);
+    onClose();
+  };
 
   const handleHost = () => {
     const store = useStuntStore.getState();
     if (store.arenaId !== selectedTrack) {
       store.setArenaId(selectedTrack);
     }
-    hostRaceLobby(selectedLaps);
+    hostRaceLobby(selectedLaps, selectedTod);
+    setPickedTod(null);
     onClose();
   };
 
   return (
     <div
       className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/65 p-3 backdrop-blur-[2px]"
-      onClick={onClose}
+      onClick={handleClose}
       role="dialog"
       aria-modal="true"
       aria-label="Start Multiplayer Race"
@@ -90,7 +113,7 @@ export function RaceSetupModal({
           <button
             type="button"
             aria-label="Close Race Setup"
-            onClick={onClose}
+            onClick={handleClose}
             className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-xl border-2 border-black bg-white text-black hover:bg-amber-200"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -146,6 +169,37 @@ export function RaceSetupModal({
                   {laps} {laps === 1 ? 'Lap' : 'Laps'}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1.5 text-[11px] font-black uppercase text-zinc-700">
+              3. Lighting
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {TOD_OPTIONS.map(({ id, label }) => {
+                const Icon = id === 'day' ? Sun : id === 'night' ? Moon : Clock;
+                const active = selectedTod === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setPickedTod(id)}
+                    className={`flex cursor-pointer items-center justify-center gap-1 rounded-xl border-3 border-black py-2 text-[11px] font-black uppercase ${
+                      active
+                        ? id === 'night'
+                          ? 'bg-indigo-900 text-amber-200 shadow-[3px_3px_0px_#000]'
+                          : id === 'day'
+                            ? 'bg-sky-400 text-black shadow-[3px_3px_0px_#000]'
+                            : 'bg-amber-300 text-black shadow-[3px_3px_0px_#000]'
+                        : 'bg-white text-black hover:bg-amber-100'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -224,7 +278,8 @@ export function StuntRaceOverlay() {
         <Flag className="h-5 w-5 shrink-0" aria-hidden="true" />
         <div className="min-w-0 flex-1 text-left">
           <div className="text-xs font-black uppercase">
-            Race Open • {race.totalLaps} {race.totalLaps === 1 ? 'Lap' : 'Laps'}
+            Race Open • {race.totalLaps} {race.totalLaps === 1 ? 'Lap' : 'Laps'} •{' '}
+            {formatRaceTodLabel(race.timeOfDay)}
           </div>
           <div className="text-[10px] font-bold uppercase text-zinc-900">
             {entrantList.length} {entrantList.length === 1 ? 'Rider' : 'Riders'} Ready
@@ -300,6 +355,31 @@ export function StuntRaceOverlay() {
                 </button>
               ))}
             </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {TOD_OPTIONS.map(({ id, shortLabel }) => {
+                const Icon = id === 'day' ? Sun : id === 'night' ? Moon : Clock;
+                const active = (race.timeOfDay ?? 'live') === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => updateHostRaceTimeOfDay(id)}
+                    className={`flex cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-black py-1 text-[10px] font-black uppercase ${
+                      active
+                        ? id === 'night'
+                          ? 'bg-indigo-900 text-amber-200'
+                          : id === 'day'
+                            ? 'bg-sky-400 text-black'
+                            : 'bg-amber-300 text-black'
+                        : 'bg-white text-zinc-700 hover:bg-amber-100'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>{shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -321,7 +401,7 @@ export function StuntRaceOverlay() {
         ) : (
           <div className="mt-3 flex items-center justify-between gap-2">
             <span className="text-[11px] font-black uppercase text-zinc-700">
-              Waiting for host ({race.totalLaps} laps)...
+              Waiting for host ({race.totalLaps} laps • {formatRaceTodLabel(race.timeOfDay)})...
             </span>
             <button
               type="button"
@@ -411,7 +491,7 @@ export function StuntRaceOverlay() {
         <div className="mt-3 flex gap-2">
           <button
             type="button"
-            onClick={() => hostRaceLobby(race.totalLaps)}
+            onClick={() => hostRaceLobby(race.totalLaps, race.timeOfDay)}
             className="flex-1 cursor-pointer rounded-2xl border-3 border-black bg-emerald-400 py-2 text-xs font-black uppercase text-black shadow-[3px_3px_0px_#000] hover:bg-emerald-300"
           >
             Race Again

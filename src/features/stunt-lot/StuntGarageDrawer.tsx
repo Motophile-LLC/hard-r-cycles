@@ -3,14 +3,17 @@
 import {
   Bike,
   Check,
+  Clock,
   Copy,
   Crown,
   Gauge,
   Lock,
   MapPin,
+  Moon,
   Radio,
   Shuffle,
   Smartphone,
+  Sun,
   User,
   Users,
   Wrench,
@@ -29,6 +32,8 @@ import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
 import { useGameStore } from '@/store/useGameStore';
 import { useShopStore } from '@/store/useShopStore';
 import { useCoarsePointer } from '@/utils/useCoarsePointer';
+import { formatNashvilleTimeLabel, type StuntTimeOfDayMode } from './nashvilleSky';
+import { broadcastRoomTimeOfDay } from './stuntMultiplayer';
 import { useStuntStore } from './useStuntStore';
 
 const ARENA_LIST: StuntArenaId[] = ['stunt_lot', 'flat_track', 'laguna_seca'];
@@ -66,6 +71,7 @@ export function StuntGarageDrawer() {
   const touchControlsOverride = useStuntStore((s) => s.touchControlsOverride);
   const multiplayerEnabled = useStuntStore((s) => s.multiplayerEnabled);
   const roomCode = useStuntStore((s) => s.roomCode);
+  const roomTimeOfDay = useStuntStore((s) => s.roomTimeOfDay);
   const riderHandle = useStuntStore((s) => s.riderHandle);
   const mpStatus = useStuntStore((s) => s.mpStatus);
   const onlineCount = useStuntStore((s) => s.onlineCount);
@@ -105,7 +111,12 @@ export function StuntGarageDrawer() {
       dept: 'stunt',
       arena: arenaId,
     });
-    if (roomCode) params.set('room', roomCode);
+    if (roomCode) {
+      params.set('room', roomCode);
+      if (roomTimeOfDay !== 'live') {
+        params.set('tod', roomTimeOfDay);
+      }
+    }
     const url = `${window.location.origin}/?${params.toString()}`;
     try {
       await navigator.clipboard.writeText(url);
@@ -537,6 +548,51 @@ export function StuntGarageDrawer() {
                   )}
                 </button>
               </div>
+            </div>
+
+            <div className="mt-2.5 border-t border-zinc-200 pt-2.5">
+              {roomCode === '' ? (
+                <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-black bg-sky-100 px-2.5 py-1 text-[10px] font-black uppercase text-zinc-900">
+                  <Clock className="h-3.5 w-3.5 text-sky-700" aria-hidden="true" />
+                  <span>{formatNashvilleTimeLabel('live')}</span>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10px] font-black uppercase text-zinc-700">
+                    Private Room Sky
+                  </span>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        { id: 'live', label: 'Nashville Live', Icon: Clock },
+                        { id: 'day', label: 'Day', Icon: Sun },
+                        { id: 'night', label: 'Night', Icon: Moon },
+                      ] as Array<{ id: StuntTimeOfDayMode; label: string; Icon: typeof Clock }>
+                    ).map(({ id, label, Icon }) => {
+                      const active = roomTimeOfDay === id;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => broadcastRoomTimeOfDay(id)}
+                          className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border-2 border-black px-2.5 py-1 text-[10px] font-black uppercase ${
+                            active
+                              ? id === 'night'
+                                ? 'bg-indigo-900 text-amber-200 shadow-[2px_2px_0px_#000]'
+                                : id === 'day'
+                                  ? 'bg-sky-400 text-black shadow-[2px_2px_0px_#000]'
+                                  : 'bg-amber-300 text-black shadow-[2px_2px_0px_#000]'
+                              : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                          }`}
+                        >
+                          <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </section>
         </div>

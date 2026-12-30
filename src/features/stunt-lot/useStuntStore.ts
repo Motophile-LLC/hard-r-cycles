@@ -15,6 +15,7 @@ import {
   type StuntRecordingCamStyle,
   type StuntRecordingSourceId,
 } from './stuntCameraModules';
+import type { StuntTimeOfDayMode } from './nashvilleSky';
 
 export type StuntMode = 'free_ride' | 'jam_2m';
 
@@ -39,6 +40,7 @@ export interface ActiveRaceState {
   hostId: string;
   arenaId: StuntArenaId;
   totalLaps: number;
+  timeOfDay: StuntTimeOfDayMode;
   phase: RacePhase;
   countdownEndsAtMs: number;
   startedAtMs: number;
@@ -139,6 +141,7 @@ export interface StuntState {
 
   multiplayerEnabled: boolean;
   roomCode: string;
+  roomTimeOfDay: StuntTimeOfDayMode;
   riderHandle: string;
   mpStatus: StuntMultiplayerStatus;
   onlineCount: number;
@@ -199,6 +202,7 @@ export interface StuntState {
   setTuningBuff: (buff: StuntTuningBuff) => void;
   setMultiplayerEnabled: (enabled: boolean) => void;
   setRoomCode: (code: string) => void;
+  setRoomTimeOfDay: (mode: StuntTimeOfDayMode) => void;
   setRiderHandle: (handle: string) => void;
   setMultiplayerSnapshot: (partial: {
     mpStatus?: StuntMultiplayerStatus;
@@ -260,6 +264,7 @@ export const useStuntStore = create<StuntState>()((set, get) => ({
 
   multiplayerEnabled: true,
   roomCode: '',
+  roomTimeOfDay: 'live',
   riderHandle: '',
   mpStatus: 'offline',
   onlineCount: 1,
@@ -494,7 +499,17 @@ export const useStuntStore = create<StuntState>()((set, get) => ({
         : { multiplayerEnabled: false, mpStatus: 'offline', onlineCount: 1, remotePeers: [] },
     ),
 
-  setRoomCode: (code) => set({ roomCode: sanitizeRoomCode(code), race: null }),
+  setRoomCode: (code) =>
+    set((state) => {
+      const clean = sanitizeRoomCode(code);
+      return {
+        roomCode: clean,
+        roomTimeOfDay: clean ? state.roomTimeOfDay : 'live',
+        race: null,
+      };
+    }),
+
+  setRoomTimeOfDay: (roomTimeOfDay) => set({ roomTimeOfDay }),
 
   setRiderHandle: (riderHandle) => set({ riderHandle: riderHandle.slice(0, 18) }),
 

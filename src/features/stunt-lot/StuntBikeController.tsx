@@ -37,6 +37,7 @@ import {
 import { announceLocalRaceFinish, localRiderPose } from './stuntMultiplayer';
 import { clampTrackCameraPosition, registerArenaTerrainProbe } from './trackCameraSafety';
 import { sampleTrackGuide, wrapAngleRad } from './trackCenterlines';
+import { BikeNightLights } from './TrackNightLights';
 import { resolveDirectorTarget } from './TyPaceSetterAI';
 import {
   resetStuntControls,
@@ -1893,6 +1894,7 @@ export function StuntBikeController() {
           </mesh>
 
           <group ref={tiltGroupRef}>
+            <BikeNightLights wheelbase={BIKE_MODELS[bikeId].wheelbase} hasLightPool />
             <MotorcycleModel3D
               bikeId={bikeId}
               wheelSpinRef={wheelSpinRef}

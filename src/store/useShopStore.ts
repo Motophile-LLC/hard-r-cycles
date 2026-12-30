@@ -151,7 +151,11 @@ export interface ShopStore {
   setProducts: (products: ShopProduct[], source: 'supabase' | 'local') => void;
   enterGameBay: (bayIndex: 1 | 2 | 3) => void;
   exitBayToFloor: () => void;
-  enterStuntLot: (opts?: { rider?: string | null; bike?: string | null }) => void;
+  enterStuntLot: (opts?: {
+    rider?: string | null;
+    bike?: string | null;
+    openGarage?: boolean;
+  }) => void;
   exitStuntLotToFloor: () => void;
   setActiveDialogue: (dialogue: StaffDialogueState | null) => void;
   pushOverheadBark: (staffId: StaffId, text: string, ttlMs?: number) => void;
@@ -440,6 +444,8 @@ export const useShopStore = create<ShopStore>()(
         if (opts?.bike) {
           useStuntStore.getState().setSelectionFromQuery(null, opts.bike);
         }
+        const shouldOpenGarage = opts?.openGarage ?? !(opts?.bike && opts?.rider);
+        useStuntStore.getState().setGarageOpen(shouldOpenGarage);
         trackShopEvent(
           'stunt_lot_enter',
           {
@@ -461,6 +467,7 @@ export const useShopStore = create<ShopStore>()(
       },
 
       exitStuntLotToFloor: () => {
+        useStuntStore.getState().setGarageOpen(false);
         set({
           viewMode: 'FLOOR',
           cameraFocus: 'OVERVIEW',

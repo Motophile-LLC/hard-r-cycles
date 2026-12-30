@@ -122,18 +122,19 @@ const LAMP_HALO_SPECS: Array<{
   scale: number;
   opacity: number;
 }> = [
-  { pos: [4.95, 3.64, -3.15], color: '#ffdf9a', scale: 0.85, opacity: 0.32 },
-  { pos: [4.95, 3.64, 0.35], color: '#ffdf9a', scale: 0.85, opacity: 0.32 },
-  { pos: [4.95, 3.64, 3.85], color: '#ffdf9a', scale: 0.85, opacity: 0.32 },
-  { pos: [-1.45, 3.6, -2.95], color: '#ffdf9a', scale: 0.78, opacity: 0.3 },
-  { pos: [0.55, 3.6, -2.95], color: '#ffdf9a', scale: 0.78, opacity: 0.3 },
+  { pos: [4.95, 3.64, -3.15], color: '#fff2cc', scale: 0.85, opacity: 0.22 },
+  { pos: [4.95, 3.64, 0.35], color: '#fff2cc', scale: 0.85, opacity: 0.22 },
+  { pos: [4.95, 3.64, 3.85], color: '#fff2cc', scale: 0.85, opacity: 0.22 },
+  { pos: [-1.45, 3.6, -2.95], color: '#fff2cc', scale: 0.78, opacity: 0.2 },
+  { pos: [0.55, 3.6, -2.95], color: '#fff2cc', scale: 0.78, opacity: 0.2 },
   { pos: [-7.18, 1.66, 5.45], color: '#ff5b36', scale: 0.65, opacity: 0.34 },
 ];
 
-function ShopGoldenHourEnv() {
-  const { gl, scene } = useThree();
+function ShopGarageEnv() {
+  const get = useThree((s) => s.get);
 
   useEffect(() => {
+    const { gl, scene } = get();
     const prevEnv = scene.environment;
     const prevExposure = gl.toneMappingExposure;
 
@@ -144,7 +145,7 @@ function ShopGoldenHourEnv() {
     const disposables: Array<{ dispose: () => void }> = [];
 
     const skyGeo = new THREE.SphereGeometry(20, 16, 12);
-    const skyMat = new THREE.MeshBasicMaterial({ color: '#11161f', side: THREE.BackSide });
+    const skyMat = new THREE.MeshBasicMaterial({ color: '#161b24', side: THREE.BackSide });
     envScene.add(new THREE.Mesh(skyGeo, skyMat));
     disposables.push(skyGeo, skyMat);
 
@@ -154,12 +155,12 @@ function ShopGoldenHourEnv() {
       rot: [number, number, number];
       color: string;
     }> = [
-      // Warm golden-hour horizon band
-      { size: [26, 5.5], pos: [12, 2.2, 0], rot: [0, -Math.PI / 2, 0], color: '#ffb563' },
-      // Cool steel-blue upper fill card
-      { size: [22, 8], pos: [-10, 7.5, 4], rot: [Math.PI / 6, Math.PI / 2, 0], color: '#5a79a8' },
-      // Warm tungsten overhead strip
-      { size: [18, 4.5], pos: [0, 11, -1], rot: [Math.PI / 2, 0, 0], color: '#ffe3a3' },
+      // Cool daylight bay-door fill card
+      { size: [24, 8], pos: [12, 4.0, 2], rot: [0, -Math.PI / 2, 0], color: '#cfe3ff' },
+      // Soft neutral-cool side bounce card
+      { size: [22, 8], pos: [-10, 7.5, 4], rot: [Math.PI / 6, Math.PI / 2, 0], color: '#94b0d4' },
+      // Overhead fluorescent/bay light strip
+      { size: [20, 5], pos: [0, 11, -1], rot: [Math.PI / 2, 0, 0], color: '#f8fafc' },
     ];
 
     for (const card of cardSpecs) {
@@ -174,7 +175,7 @@ function ShopGoldenHourEnv() {
 
     const envRT = pmrem.fromScene(envScene, 0.04);
     scene.environment = envRT.texture;
-    gl.toneMappingExposure = 1.06;
+    gl.toneMappingExposure = 1.04;
 
     return () => {
       scene.environment = prevEnv;
@@ -183,7 +184,7 @@ function ShopGoldenHourEnv() {
       pmrem.dispose();
       for (const d of disposables) d.dispose();
     };
-  }, [gl, scene]);
+  }, [get]);
 
   return null;
 }
@@ -255,14 +256,14 @@ export function DealershipScene() {
       <color attach="background" args={['#141922']} />
       <DealershipCameraRig />
       <ShopSnapshotBridge />
-      <ShopGoldenHourEnv />
+      <ShopGarageEnv />
 
-      {/* Golden-hour comic-garage lighting aligned with hardr_shop_master.blend */}
-      <hemisphereLight args={['#ffdcb0', '#2b3954', 0.72]} />
+      {/* Crisp neutral comic-garage lighting aligned with hardr_shop_master.blend */}
+      <hemisphereLight args={['#e8f1ff', '#3a4252', 0.82]} />
       <directionalLight
-        position={[11, 9.5, 10]}
-        intensity={2.4}
-        color="#ffd093"
+        position={[9, 13, 10]}
+        intensity={2.25}
+        color="#fffbf5"
         castShadow
         shadow-mapSize={isTouch ? [1024, 1024] : [2048, 2048]}
         shadow-camera-near={1}
@@ -275,28 +276,28 @@ export function DealershipScene() {
         shadow-normalBias={0.025}
         shadow-radius={1.5}
       />
-      <directionalLight position={[-9, 7, 6]} intensity={0.46} color="#8ab4f8" />
-      <directionalLight position={[10, 4.5, -5]} intensity={0.65} color="#ffc478" />
+      <directionalLight position={[-9, 7, 6]} intensity={0.48} color="#c2dbff" />
+      <directionalLight position={[10, 5.5, -5]} intensity={0.42} color="#e2ecff" />
       <pointLight
         position={[-5.5, 3.6, -0.5]}
-        intensity={1.55}
+        intensity={1.5}
         distance={11}
         decay={1.6}
-        color="#ffdda6"
+        color="#fff5e4"
       />
       <pointLight
         position={[-0.5, 3.6, -3.0]}
-        intensity={1.75}
+        intensity={1.65}
         distance={11}
         decay={1.6}
-        color="#ffdda6"
+        color="#fff5e4"
       />
       <pointLight
         position={[5.0, 3.7, 0.0]}
-        intensity={1.95}
+        intensity={1.85}
         distance={11}
         decay={1.6}
-        color="#ffdda6"
+        color="#fff5e4"
       />
 
       <MasterShopModel />

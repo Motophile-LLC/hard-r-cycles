@@ -18,6 +18,7 @@ import {
   type RaceEntrant,
   type RemotePeerMeta,
 } from './useStuntStore';
+import type { StuntTimeOfDayMode } from './nashvilleSky';
 
 export interface LocalRiderBroadcastPose {
   x: number;
@@ -59,6 +60,12 @@ interface PresencePayload {
   handle?: string;
   bikeId?: string;
   characterId?: string;
+  roomTimeOfDay?: StuntTimeOfDayMode;
+}
+
+interface RoomEnvPayload {
+  roomCode: string;
+  timeOfDay: StuntTimeOfDayMode;
 }
 
 interface RaceLobbyPayload {
@@ -66,6 +73,7 @@ interface RaceLobbyPayload {
   hostId: string;
   arenaId: StuntArenaId;
   totalLaps: number;
+  timeOfDay?: StuntTimeOfDayMode;
   entrants: Record<string, RaceEntrant>;
 }
 
@@ -77,6 +85,7 @@ interface RaceJoinPayload {
 interface RaceGoPayload {
   raceId: string;
   totalLaps: number;
+  timeOfDay?: StuntTimeOfDayMode;
   gridOrder: string[];
   countdownMs: number;
 }
@@ -196,10 +205,22 @@ function reassignGridSlots(
   return next;
 }
 
-export function hostRaceLobby(totalLaps: number): void {
+export function broadcastRoomTimeOfDay(timeOfDay: StuntTimeOfDayMode): void {
+  const store = useStuntStore.getState();
+  if (!store.roomCode) return;
+  store.setRoomTimeOfDay(timeOfDay);
+  sendRaceEvent('room_env', {
+    roomCode: store.roomCode,
+    timeOfDay,
+  } satisfies RoomEnvPayload);
+}
+
+export function hostRaceLobby(totalLaps: number, timeOfDay?: StuntTimeOfDayMode): void {
   const store = useStuntStore.getState();
   const selfId = getOrCreateLocalPeerId();
   const clampedLaps = Math.max(1, Math.min(10, Math.round(totalLaps)));
+  const resolvedTod: StuntTimeOfDayMode =
+    timeOfDay ?? (store.roomCode ? store.roomTimeOfDay : 'live');
   const raceId = `race-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const selfEntrant = buildLocalEntrant(0);
   const entrants: Record<string, RaceEntrant> = { [selfId]: selfEntrant };
@@ -209,6 +230,7 @@ export function hostRaceLobby(totalLaps: number): void {
     hostId: selfId,
     arenaId: store.arenaId,
     totalLaps: clampedLaps,
+    timeOfDay: resolvedTod,
     phase: 'lobby',
     countdownEndsAtMs: 0,
     startedAtMs: 0,
@@ -223,6 +245,7 @@ export function hostRaceLobby(totalLaps: number): void {
     hostId: selfId,
     arenaId: store.arenaId,
     totalLaps: clampedLaps,
+    timeOfDay: resolvedTod,
     entrants,
   };
   sendRaceEvent('race_lobby', payload);
@@ -239,6 +262,24 @@ export function updateHostRaceLaps(totalLaps: number): void {
       hostId: next.hostId,
       arenaId: next.arenaId,
       totalLaps: next.totalLaps,
+      timeOfDay: next.timeOfDay,
+      entrants: next.entrants,
+    } satisfies RaceLobbyPayload);
+    return next;
+  });
+}
+
+export function updateHostRaceTimeOfDay(timeOfDay: StuntTimeOfDayMode): void {
+  const selfId = getOrCreateLocalPeerId();
+  useStuntStore.getState().patchRaceState((prev) => {
+    if (!prev || prev.hostId !== selfId || prev.phase !== 'lobby') return prev;
+    const next = { ...prev, timeOfDay };
+    sendRaceEvent('race_lobby', {
+      raceId: next.raceId,
+      hostId: next.hostId,
+      arenaId: next.arenaId,
+      totalLaps: next.totalLaps,
+      timeOfDay: next.timeOfDay,
       entrants: next.entrants,
     } satisfies RaceLobbyPayload);
     return next;
@@ -298,6 +339,7 @@ export function startRaceCountdown(): void {
   sendRaceEvent('race_go', {
     raceId: race.raceId,
     totalLaps: race.totalLaps,
+    timeOfDay: race.timeOfDay,
     gridOrder,
     countdownMs: COUNTDOWN_DURATION_MS,
   } satisfies RaceGoPayload);
@@ -487,6 +529,10 @@ function handleRaceLobbyPacket(payload: RaceLobbyPayload, selfId: string): void 
       hostId: payload.hostId,
       arenaId: payload.arenaId,
       totalLaps: payload.totalLaps,
+      timeOfDay:
+        payload.timeOfDay === 'day' || payload.timeOfDay === 'night' || payload.timeOfDay === 'live'
+          ? payload.timeOfDay
+          : 'live',
       phase: 'lobby',
       countdownEndsAtMs: 0,
       startedAtMs: 0,
@@ -525,6 +571,10 @@ function handleRaceGoPacket(payload: RaceGoPayload, selfId: string): void {
   store.setRaceState({
     ...prev,
     totalLaps: payload.totalLaps,
+    timeOfDay:
+      payload.timeOfDay === 'day' || payload.timeOfDay === 'night' || payload.timeOfDay === 'live'
+        ? payload.timeOfDay
+        : prev.timeOfDay ?? 'live',
     phase: 'countdown',
     countdownEndsAtMs: performance.now() + payload.countdownMs,
     startedAtMs: 0,
@@ -564,9 +614,19 @@ function handleRaceCancelPacket(payload: RaceCancelPayload): void {
   });
 }
 
+function handleRoomEnvPacket(payload: RoomEnvPayload): void {
+  if (!payload || typeof payload.roomCode !== 'string') return;
+  const tod = payload.timeOfDay;
+  if (tod !== 'live' && tod !== 'day' && tod !== 'night') return;
+  const store = useStuntStore.getState();
+  if (!store.roomCode || sanitizeRoomCode(payload.roomCode) !== store.roomCode) return;
+  store.setRoomTimeOfDay(tod);
+}
+
 export function StuntMultiplayerBridge() {
   const arenaId = useStuntStore((s) => s.arenaId);
   const roomCode = useStuntStore((s) => s.roomCode);
+  const roomTimeOfDay = useStuntStore((s) => s.roomTimeOfDay);
   const multiplayerEnabled = useStuntStore((s) => s.multiplayerEnabled);
   const bikeId = useStuntStore((s) => s.bikeId);
   const characterId = useStuntStore((s) => s.characterId);
@@ -579,16 +639,18 @@ export function StuntMultiplayerBridge() {
     bikeId: BikeModelId;
     characterId: CharacterModelId;
     handle: string;
+    roomTimeOfDay: StuntTimeOfDayMode;
   }>({
     bikeId,
     characterId,
     handle: riderHandle || profileHandle || 'RIDER',
+    roomTimeOfDay,
   });
 
   // Sync latest identity refs & push updated presence metadata without reconnecting channel
   useEffect(() => {
     const handle = getEffectiveRiderHandle(riderHandle, profileHandle);
-    latestMetaRef.current = { bikeId, characterId, handle };
+    latestMetaRef.current = { bikeId, characterId, handle, roomTimeOfDay };
 
     const channel = activeChannelRef.current;
     if (channel && subscribedRef.current) {
@@ -598,9 +660,10 @@ export function StuntMultiplayerBridge() {
         handle,
         bikeId,
         characterId,
+        ...(roomCode ? { roomTimeOfDay } : {}),
       });
     }
-  }, [bikeId, characterId, riderHandle, profileHandle]);
+  }, [bikeId, characterId, riderHandle, profileHandle, roomCode, roomTimeOfDay]);
 
   // Countdown transition + host lobby re-announce timer
   useEffect(() => {
@@ -627,6 +690,7 @@ export function StuntMultiplayerBridge() {
           hostId: race.hostId,
           arenaId: race.arenaId,
           totalLaps: race.totalLaps,
+          timeOfDay: race.timeOfDay,
           entrants: race.entrants,
         } satisfies RaceLobbyPayload);
       }
@@ -718,6 +782,9 @@ export function StuntMultiplayerBridge() {
           break;
         case 'race_cancel':
           handleRaceCancelPacket(payload as RaceCancelPayload);
+          break;
+        case 'room_env':
+          handleRoomEnvPacket(payload as RoomEnvPayload);
           break;
         default:
           break;
@@ -825,6 +892,14 @@ export function StuntMultiplayerBridge() {
         const pBike = resolveBikeModelId(latest.bikeId);
         const pChar = resolveCharacterModelId(latest.characterId);
 
+        // Adopt private room sky from existing peers if joining with default 'live'
+        if (roomCode && (latest.roomTimeOfDay === 'day' || latest.roomTimeOfDay === 'night')) {
+          const st = useStuntStore.getState();
+          if (st.roomCode === roomCode && st.roomTimeOfDay === 'live') {
+            st.setRoomTimeOfDay(latest.roomTimeOfDay);
+          }
+        }
+
         const existing = remoteRidersMap.get(key);
         if (!existing) {
           const initialPose = emptyPose();
@@ -864,7 +939,7 @@ export function StuntMultiplayerBridge() {
       }
     });
 
-    for (const evt of ['pose', 'race_lobby', 'race_join', 'race_go', 'race_finish', 'race_cancel']) {
+    for (const evt of ['pose', 'race_lobby', 'race_join', 'race_go', 'race_finish', 'race_cancel', 'room_env']) {
       channel.on('broadcast', { event: evt }, ({ payload }) => {
         handleIncomingEvent(evt, payload);
       });
@@ -881,6 +956,7 @@ export function StuntMultiplayerBridge() {
           handle: meta.handle,
           bikeId: meta.bikeId,
           characterId: meta.characterId,
+          ...(roomCode ? { roomTimeOfDay: meta.roomTimeOfDay } : {}),
         });
         if (sendTimer === null) {
           sendTimer = window.setInterval(() => {

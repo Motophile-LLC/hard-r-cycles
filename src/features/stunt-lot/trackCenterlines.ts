@@ -477,3 +477,60 @@ export function sampleTrackGuide(
   }
   return sampleLagunaGuide(x, z, lookaheadMeters, hintIdx);
 }
+
+export interface LagunaLightTowerPlacement {
+  pos: [number, number, number];
+  headPos: [number, number, number];
+  aimYaw: number;
+  trackPoolPos: [number, number, number];
+}
+
+let cachedLagunaTowers: LagunaLightTowerPlacement[] | null = null;
+
+/**
+ * Generates instanced trackside light tower placements ringing the 2.2-mile
+ * Nashville GP circuit outside the existing downtown Broadway streetlight corridor.
+ */
+export function getLagunaLightTowerPlacements(): LagunaLightTowerPlacement[] {
+  if (cachedLagunaTowers) return cachedLagunaTowers;
+
+  const placements: LagunaLightTowerPlacement[] = [];
+  const lateralOffset = 12.2;
+  const poleHeight = 11.4;
+
+  for (let i = 0; i < LAGUNA_N; i += 12) {
+    const a = LAGUNA_STATIONS[i];
+    const b = LAGUNA_STATIONS[(i + 1) % LAGUNA_N];
+    const cx = a[0];
+    const cy = a[1];
+    const cz = a[2];
+    const bank = a[3];
+
+    // Skip downtown Broadway / existing streetlight corridor
+    if (cz >= -95 && cz <= 95 && Math.abs(cx) < 62) {
+      continue;
+    }
+
+    const dx = b[0] - cx;
+    const dz = b[2] - cz;
+    const len = Math.max(1e-5, Math.hypot(dx, dz));
+    const fwdX = dx / len;
+    const fwdZ = dz / len;
+    const rightX = -fwdZ;
+    const rightZ = fwdX;
+
+    const px = cx + rightX * lateralOffset;
+    const pz = cz + rightZ * lateralOffset;
+    const py = cy + lateralOffset * Math.tan(bank) - 0.35;
+
+    placements.push({
+      pos: [px, py, pz],
+      headPos: [px - rightX * 1.2, py + poleHeight, pz - rightZ * 1.2],
+      aimYaw: Math.atan2(-rightX, -rightZ),
+      trackPoolPos: [cx, cy + 9.5, cz],
+    });
+  }
+
+  cachedLagunaTowers = placements;
+  return placements;
+}

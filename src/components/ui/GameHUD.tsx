@@ -78,7 +78,11 @@ export function GameHUD() {
       useGameStore.getState().returnToClockIn();
     }
     useGameStore.getState().consumePendingRideOutLaunch();
-    useShopStore.getState().enterStuntLot({ bike: bikeSprite, rider: characterId });
+    useShopStore.getState().enterStuntLot({
+      bike: bikeSprite,
+      rider: characterId,
+      openGarage: false,
+    });
   }, [pendingRideOutLaunch]);
 
   // Global keyboard shortcuts (1-6 tools, Space torque/hold, E dismiss buddy)

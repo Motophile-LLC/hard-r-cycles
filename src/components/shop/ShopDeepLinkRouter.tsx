@@ -218,6 +218,10 @@ export function ShopDeepLinkRouter() {
           }
           if (room) {
             stuntState.setRoomCode(room);
+            const tod = normalizeParam(searchParams.get('tod'), 12);
+            if (tod === 'day' || tod === 'night' || tod === 'live') {
+              stuntState.setRoomTimeOfDay(tod);
+            }
           }
           store.enterStuntLot({
             rider: rider || null,
