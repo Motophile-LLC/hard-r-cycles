@@ -61,6 +61,7 @@ Folder: `blender/imports/bike_concept_sheets/` (slice into `1024x1024` Multiview
 - [x] `sportster_spokes` (`_sheet` + `_lfr`) → `public/models/bikes/sportster_spokes.glb` (19,500 tris)
 - [x] `xr1200_tracker_97` (`_sheet` + `_lfr`) → `public/models/bikes/xr1200_tracker_97.glb` (19,290 tris)
 - [x] `fxrt_touring_black` (2x2 4-view, FXRT Sport Glide / FXR-Touring black & gold) → `public/models/bikes/fxrt_touring_black.glb` (19,692 tris)
+- [x] `confederate_p51_combat_fighter` (2x2 4-view + 3q hero sheet; normalized & anchor-rigged **LIVE**) → `public/models/bikes/confederate_p51_combat_fighter.glb` (`19,999` tris, `2.07 MB`, icon `/sprites/bikes/icons/confederate-p51-combat-fighter.png`)
 
 ---
 

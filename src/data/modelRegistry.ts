@@ -42,7 +42,8 @@ export type BikeModelId =
   | 'low-rider-st-black'
   | 'road-glide-st-fast-johnnie'
   | 'electra-glide-police-black'
-  | 'fxrt-touring-black';
+  | 'fxrt-touring-black'
+  | 'confederate-p51-combat-fighter';
 
 export type BikeUnlockRequirement = 'free' | 'vip_secret_stash' | 'high_score';
 
@@ -937,6 +938,29 @@ export const BIKE_MODELS: Record<BikeModelId, BikeModelConfig> = {
     fallbackSpriteId: 'club-dyna',
     iconSrc: '/sprites/bikes/icons/fxrt-touring-black.png',
   },
+  'confederate-p51-combat-fighter': {
+    id: 'confederate-p51-combat-fighter',
+    displayName: 'Confederate P51 Black Flag',
+    tagline: '1 of 30 solid 6061 billet monsters — 132 ci V-twin & 160 lb-ft torque.',
+    glbPath: '/models/bikes/confederate_p51_combat_fighter.glb',
+    glbReady: true,
+    scale: 1,
+    wheelbase: 1.6,
+    wheelRadiusFront: 0.285,
+    wheelRadiusRear: 0.275,
+    weightClass: 'agile',
+    category: 'dyna',
+    status: 'ready',
+    torqueStat: 99,
+    wheelieStat: 93,
+    driftStat: 91,
+    topSpeedStat: 98,
+    airControlStat: 90,
+    unlockRequirement: 'free',
+    accentColor: '#c92832',
+    fallbackSpriteId: 'club-dyna',
+    iconSrc: '/sprites/bikes/icons/confederate-p51-combat-fighter.png',
+  },
 };
 
 export const BIKE_MODEL_LIST: BikeModelConfig[] = Object.values(BIKE_MODELS);
@@ -976,6 +1000,7 @@ const ALL_BIKE_IDS: readonly BikeModelId[] = [
   'road-glide-st-fast-johnnie',
   'electra-glide-police-black',
   'fxrt-touring-black',
+  'confederate-p51-combat-fighter',
 ];
 
 export function resolveBikeModelId(raw: string | null | undefined): BikeModelId {

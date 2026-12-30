@@ -649,6 +649,44 @@
         ]
       }
     },
+    "confederate-p51-combat-fighter": {
+      "id": "confederate-p51-combat-fighter",
+      "glbPath": "/models/bikes/confederate_p51_combat_fighter.glb",
+      "fileBytes": 2068240,
+      "triangles": 19999,
+      "wheelbase": 1.6,
+      "wheelRadiusFront": 0.285,
+      "wheelRadiusRear": 0.275,
+      "bboxThree": {
+        "min": [
+          -0.5204,
+          0.0011,
+          -1.1206
+        ],
+        "max": [
+          0.5195,
+          1.0784,
+          1.1208
+        ],
+        "size": [
+          1.0399,
+          1.0773,
+          2.2414
+        ]
+      },
+      "hardpointsThree": {
+        "seat_anchor": [
+          0,
+          0.7393,
+          -0.28
+        ],
+        "exhaust_tip": [
+          -0.14,
+          0.22,
+          -0.42
+        ]
+      }
+    },
     "led-sled-yellow": {
       "id": "led-sled-yellow",
       "glbPath": "/models/bikes/led_sled_yellow.glb",
