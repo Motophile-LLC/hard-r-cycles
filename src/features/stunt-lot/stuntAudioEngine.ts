@@ -35,25 +35,12 @@ export interface StuntAudioFrameInput {
   muted: boolean;
 }
 
-const MASTER_LEVEL = 0.55;
+const MASTER_LEVEL = 0.48;
 const FALLBACK_REF_RPM = 1600;
 const GEAR_TOP_NORM = [0.24, 0.43, 0.63, 0.84, 1.04] as const;
 
 function clamp(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
-}
-
-function buildAsymmetricCurve(samples = 1024): Float32Array<ArrayBuffer> {
-  const buf = new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT);
-  const curve = new Float32Array(buf);
-  const drive = 2.6;
-  const bias = 0.14;
-  const norm = Math.tanh(drive);
-  for (let i = 0; i < samples; i++) {
-    const x = (i / (samples - 1)) * 2 - 1;
-    curve[i] = (Math.tanh(drive * (x + bias)) - Math.tanh(drive * bias)) / norm;
-  }
-  return curve;
 }
 
 class StuntAudioEngine {
@@ -76,9 +63,7 @@ class StuntAudioEngine {
   private fbLoadGain: GainNode | null = null;
   private fbDecelGain: GainNode | null = null;
   private fbHpf: BiquadFilterNode | null = null;
-  private fbBoom: BiquadFilterNode | null = null;
   private fbBark: BiquadFilterNode | null = null;
-  private fbSnarl: BiquadFilterNode | null = null;
   private fbLpf: BiquadFilterNode | null = null;
   private noiseBuf: AudioBuffer | null = null;
 
@@ -132,11 +117,11 @@ class StuntAudioEngine {
 
     const ctx = this.ctx;
     const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -12;
-    compressor.knee.value = 12;
-    compressor.ratio.value = 4;
-    compressor.attack.value = 0.004;
-    compressor.release.value = 0.09;
+    compressor.threshold.value = -6;
+    compressor.knee.value = 14;
+    compressor.ratio.value = 2.5;
+    compressor.attack.value = 0.006;
+    compressor.release.value = 0.11;
 
     const master = ctx.createGain();
     master.gain.value = this.muted ? 0 : MASTER_LEVEL;
@@ -196,50 +181,32 @@ class StuntAudioEngine {
     const fbDecelGain = ctx.createGain();
     fbDecelGain.gain.value = 0.0;
 
-    const fbShaper = ctx.createWaveShaper();
-    fbShaper.curve = buildAsymmetricCurve(1024);
-    fbShaper.oversample = '2x';
-
+    // Clean delta-tone shaping ONLY (loop buffers are already saturated & formant-shaped)
     const fbHpf = ctx.createBiquadFilter();
     fbHpf.type = 'highpass';
-    fbHpf.frequency.value = 38;
-    fbHpf.Q.value = 0.75;
-
-    const fbBoom = ctx.createBiquadFilter();
-    fbBoom.type = 'peaking';
-    fbBoom.frequency.value = 130;
-    fbBoom.Q.value = 1.0;
-    fbBoom.gain.value = 2.8;
+    fbHpf.frequency.value = 42;
+    fbHpf.Q.value = 0.72;
 
     const fbBark = ctx.createBiquadFilter();
     fbBark.type = 'peaking';
     fbBark.frequency.value = 420;
-    fbBark.Q.value = 1.25;
-    fbBark.gain.value = 2.5;
-
-    const fbSnarl = ctx.createBiquadFilter();
-    fbSnarl.type = 'peaking';
-    fbSnarl.frequency.value = 1280;
-    fbSnarl.Q.value = 1.35;
-    fbSnarl.gain.value = 1.0;
+    fbBark.Q.value = 1.1;
+    fbBark.gain.value = 0;
 
     const fbLpf = ctx.createBiquadFilter();
     fbLpf.type = 'lowpass';
     fbLpf.frequency.value = 1350;
-    fbLpf.Q.value = 0.72;
+    fbLpf.Q.value = 0.707;
 
     const fallbackGain = ctx.createGain();
     fallbackGain.gain.value = 1.0;
 
     fbLoadSrc.connect(fbLoadGain);
     fbDecelSrc.connect(fbDecelGain);
-    fbLoadGain.connect(fbShaper);
-    fbDecelGain.connect(fbShaper);
-    fbShaper.connect(fbHpf);
-    fbHpf.connect(fbBoom);
-    fbBoom.connect(fbBark);
-    fbBark.connect(fbSnarl);
-    fbSnarl.connect(fbLpf);
+    fbLoadGain.connect(fbHpf);
+    fbDecelGain.connect(fbHpf);
+    fbHpf.connect(fbBark);
+    fbBark.connect(fbLpf);
     fbLpf.connect(fallbackGain);
     fallbackGain.connect(engineBus);
 
@@ -252,9 +219,7 @@ class StuntAudioEngine {
     this.fbLoadGain = fbLoadGain;
     this.fbDecelGain = fbDecelGain;
     this.fbHpf = fbHpf;
-    this.fbBoom = fbBoom;
     this.fbBark = fbBark;
-    this.fbSnarl = fbSnarl;
     this.fbLpf = fbLpf;
 
     // --- Tire Screech / Dirt Roost Noise ---
@@ -380,11 +345,11 @@ class StuntAudioEngine {
 
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = 260 + Math.random() * 980;
-    bp.Q.value = 1.4;
+    bp.frequency.value = 220 + Math.random() * 480;
+    bp.Q.value = 1.2;
 
     const g = ctx.createGain();
-    const peak = clamp(0.18 + intensity * 0.24, 0.12, 0.45);
+    const peak = clamp(0.12 + intensity * 0.16, 0.08, 0.28);
     g.gain.setValueAtTime(0.0001, now);
     g.gain.linearRampToValueAtTime(peak, now + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, now + 0.085);
@@ -576,7 +541,7 @@ class StuntAudioEngine {
     this.lastRevLimit = revLimitTarget;
     this.lastOutputGain = 1.0;
 
-    const engBusLevel = p.airborne ? 0.72 : 0.92;
+    const engBusLevel = p.airborne ? 0.62 : 0.78;
     this.engineBus.gain.setTargetAtTime(engBusLevel, now, 0.04);
 
     if (this.workletReady && this.workletNode) {
@@ -617,26 +582,17 @@ class StuntAudioEngine {
     this.fbDecelGain?.gain.setTargetAtTime(decelMix, now, 0.035);
 
     const rpmNorm = clamp((this.currentRpm - 800) / 5200, 0, 1);
-    this.fbHpf?.frequency.setTargetAtTime(38 + 24 * decel, now, 0.04);
-    this.fbBoom?.frequency.setTargetAtTime(130 * profile.pipeScale, now, 0.06);
-    this.fbBoom?.gain.setTargetAtTime(2.8 + 1.2 * load - 3.0 * decel, now, 0.04);
+    this.fbHpf?.frequency.setTargetAtTime(42 + 48 * decel, now, 0.04);
     this.fbBark?.frequency.setTargetAtTime(420 * profile.pipeScale, now, 0.06);
-    this.fbBark?.gain.setTargetAtTime(2.5 + 3.2 * load + 4.8 * decel, now, 0.04);
-    this.fbSnarl?.frequency.setTargetAtTime(1280 * profile.pipeScale, now, 0.06);
-    this.fbSnarl?.gain.setTargetAtTime(
-      1.0 + 4.2 * load * (0.5 + 0.5 * rpmNorm) + 4.5 * decel,
-      now,
-      0.04,
-    );
+    this.fbBark?.gain.setTargetAtTime(4.0 * decel, now, 0.04);
     const lpfFreq = clamp(
-      (1350 +
-        1700 * load +
-        2600 * rpmNorm * Math.max(load, decel * 0.92) +
-        900 * this.throttleCrack +
-        1150 * decel) *
+      (1100 +
+        950 * load +
+        1000 * rpmNorm * Math.max(load, decel * 0.9) +
+        550 * decel) *
         profile.pipeScale,
-      1050,
-      6500,
+      950,
+      2900,
     );
     this.fbLpf?.frequency.setTargetAtTime(lpfFreq, now, 0.04);
 

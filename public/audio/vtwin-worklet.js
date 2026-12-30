@@ -159,6 +159,7 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
     this.eqBark = makeBiquad();
     this.eqSnarl = makeBiquad();
     this.eqLpf = makeBiquad();
+    this.eqAirLpf = makeBiquad();
     this.rumbleBp = makeBiquad();
     this.crackBp = makeBiquad();
     this.sputterBp = makeBiquad();
@@ -235,6 +236,7 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
     resetBiquad(this.eqBark);
     resetBiquad(this.eqSnarl);
     resetBiquad(this.eqLpf);
+    resetBiquad(this.eqAirLpf);
     resetBiquad(this.rumbleBp);
     resetBiquad(this.crackBp);
     resetBiquad(this.sputterBp);
@@ -248,29 +250,26 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
       return 0;
     }
     const s = u / w;
-    const a = clamp((0.26 - 0.09 * load - 0.1 * decel) * toneJitter, 0.09, 0.38);
+    const a = clamp((0.36 - 0.07 * load - 0.07 * decel) * toneJitter, 0.22, 0.46);
     const sk = s / (s + a * (1 - s));
     const ph = Math.PI * sk;
     this.lastCylEnv = Math.sin(ph);
 
     const pDecel =
-      0.52 * Math.sin(ph) -
-      0.62 * Math.sin(2 * ph) +
-      0.44 * Math.sin(3 * ph) -
-      0.24 * Math.sin(4 * ph) +
-      0.12 * Math.sin(5 * ph);
+      0.56 * Math.sin(ph) -
+      0.58 * Math.sin(2 * ph) +
+      0.3 * Math.sin(3 * ph) -
+      0.1 * Math.sin(4 * ph);
 
     if (!fired) {
-      return 0.45 * pDecel;
+      return 0.48 * pDecel;
     }
 
     const pLoad =
-      0.85 * Math.sin(ph) -
+      0.92 * Math.sin(ph) -
       0.36 * Math.sin(2 * ph) +
-      0.24 * Math.sin(3 * ph) -
-      0.12 * Math.sin(4 * ph) +
-      0.07 * Math.sin(5 * ph);
-    const decelBlend = clamp(decel * 0.9, 0, 0.9);
+      0.18 * Math.sin(3 * ph);
+    const decelBlend = clamp(decel * 0.88, 0, 0.88);
     return pLoad * (1 - decelBlend) + pDecel * decelBlend;
   }
 
@@ -326,44 +325,45 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
     const pipeDelay = clamp(Math.round((0.00285 * fs) / pipeScale), 32, 460);
 
     const blkRpmNorm = clamp((this.sRpm - 800) / 5200, 0, 1);
-    setHighpass(this.eqHpf, fs, 38 + 24 * this.sDecel, 0.75);
+    setHighpass(this.eqHpf, fs, 42 + 48 * this.sDecel, 0.72);
     setPeaking(
       this.eqBoom,
       fs,
-      130 * pipeScale,
+      135 * pipeScale,
       1.0,
-      2.8 + 1.2 * this.sLoad - 3.0 * this.sDecel,
+      2.4 + 1.0 * this.sLoad - 4.8 * this.sDecel,
     );
     setPeaking(
       this.eqBark,
       fs,
-      420 * pipeScale,
-      1.25,
-      2.5 + 3.2 * this.sLoad + 4.8 * this.sDecel,
+      360 * pipeScale,
+      1.2,
+      2.8 + 3.2 * this.sLoad + 4.4 * this.sDecel,
     );
     setPeaking(
       this.eqSnarl,
       fs,
-      1280 * pipeScale,
-      1.35,
-      1.0 + 4.2 * this.sLoad * (0.5 + 0.5 * blkRpmNorm) + 4.5 * this.sDecel,
+      820 * pipeScale,
+      1.3,
+      0.5 + 3.0 * this.sLoad * (0.4 + 0.6 * blkRpmNorm) + 5.8 * this.sDecel,
     );
     const lpfFreq = clamp(
-      (1350 +
-        1700 * this.sLoad +
-        2600 * blkRpmNorm * Math.max(this.sLoad, this.sDecel * 0.92) +
-        900 * this.sCrack +
-        1150 * this.sDecel) *
+      (1050 +
+        1000 * this.sLoad +
+        1150 * blkRpmNorm * Math.max(this.sLoad, this.sDecel * 0.9) +
+        450 * this.sCrack +
+        650 * this.sDecel) *
         pipeScale,
-      1050,
-      Math.min(6500, fs * 0.42),
+      900,
+      Math.min(3100, fs * 0.4),
     );
-    setLowpass(this.eqLpf, fs, lpfFreq, 0.72);
-    setBandpass(this.rumbleBp, fs, (175 + 165 * blkRpmNorm) * pipeScale, 0.85);
-    setBandpass(this.crackBp, fs, (920 + 1650 * blkRpmNorm) * pipeScale, 0.75);
-    setBandpass(this.sputterBp, fs, 260 * pipeScale, 0.9);
-    setBandpass(this.intakeBp, fs, 240 + 340 * blkRpmNorm, 1.2);
-    setBandpass(this.popBp, fs, 1250 * pipeScale, 0.65);
+    setLowpass(this.eqLpf, fs, lpfFreq, 0.707);
+    setLowpass(this.eqAirLpf, fs, clamp(2600 * pipeScale, 2000, Math.min(3400, fs * 0.4)), 0.707);
+    setBandpass(this.rumbleBp, fs, (150 + 130 * blkRpmNorm) * pipeScale, 1.0);
+    setBandpass(this.crackBp, fs, (680 + 520 * blkRpmNorm) * pipeScale, 1.1);
+    setBandpass(this.sputterBp, fs, 220 * pipeScale, 1.0);
+    setBandpass(this.intakeBp, fs, 220 + 220 * blkRpmNorm, 1.2);
+    setBandpass(this.popBp, fs, 720 * pipeScale, 0.8);
 
     const limStep = 16.5 / fs;
     const invFs = 1 / fs;
@@ -408,42 +408,42 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
 
       if (wrapped1) {
         this.cyl2Angle = vAngleFrac + this.randBipolar() * 0.008;
-        const jitterDepth = 0.18 + 0.14 * sDecel - 0.04 * rpmNorm * sLoad;
+        const jitterDepth = 0.11 + 0.08 * sDecel - 0.03 * rpmNorm * sLoad;
         let amp = 1 + this.randBipolar() * jitterDepth;
         if (sDecel > 0.3) {
           const r = this.rand01();
-          if (r < 0.25) amp *= 1.35;
-          else if (r > 0.85) amp *= 0.55;
+          if (r < 0.22) amp *= 1.22;
+          else if (r > 0.85) amp *= 0.72;
         }
         this.cyl1Amp = amp;
-        this.cyl1Tone = 1 + this.randBipolar() * 0.11;
+        this.cyl1Tone = 1 + this.randBipolar() * 0.06;
         this.cyl1Fired = sparkActive;
         this.maybeTriggerBurble(sDecel, sDecelEntry, sRpm, rpmNorm, decelBurble);
       }
 
       if (prevPhase < this.cyl2Angle && phase >= this.cyl2Angle) {
-        const jitterDepth = 0.18 + 0.14 * sDecel - 0.04 * rpmNorm * sLoad;
+        const jitterDepth = 0.11 + 0.08 * sDecel - 0.03 * rpmNorm * sLoad;
         let amp = 1 + this.randBipolar() * jitterDepth;
         if (sDecel > 0.3) {
           const r = this.rand01();
-          if (r < 0.25) amp *= 1.35;
-          else if (r > 0.85) amp *= 0.55;
+          if (r < 0.22) amp *= 1.22;
+          else if (r > 0.85) amp *= 0.72;
         }
         this.cyl2Amp = amp;
-        this.cyl2Tone = 1 + this.randBipolar() * 0.11;
+        this.cyl2Tone = 1 + this.randBipolar() * 0.06;
         this.cyl2Fired = sparkActive;
         this.maybeTriggerBurble(sDecel, sDecelEntry, sRpm, rpmNorm, decelBurble);
       }
 
       const wLoad = 0.165 + 0.155 * rpmNorm;
-      const wDecel = 0.135 + 0.115 * rpmNorm;
-      const w = wLoad * (1 - sDecel * 0.65) + wDecel * (sDecel * 0.65);
+      const wDecel = 0.14 + 0.11 * rpmNorm;
+      const w = wLoad * (1 - sDecel * 0.6) + wDecel * (sDecel * 0.6);
 
       let u2 = phase - this.cyl2Angle;
       if (u2 < 0) u2 += 1;
 
       const cylLevel =
-        (0.5 + 0.62 * sLoad + 0.26 * sCrack) * (1 - 0.25 * sDecel) + 0.56 * sDecel;
+        (0.58 + 0.58 * sLoad + 0.22 * sCrack) * (1 - 0.2 * sDecel) + 0.58 * sDecel;
       const cyl1 =
         this.evalCylSample(phase, w, sLoad, sDecel, this.cyl1Tone, this.cyl1Fired) *
         this.cyl1Amp *
@@ -463,28 +463,13 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
       this.hdrWrite = (this.hdrWrite + 1) & (HDR_BUF_LEN - 1);
 
       const combEnv = cyl1Env + cyl2EnvDelayed * cyl2Gain;
-      const n1 = this.randBipolar();
-      const n2 = this.randBipolar();
-      const rumbleRoar =
-        tickBiquad(this.rumbleBp, n1) *
-        (0.14 + 0.86 * combEnv) *
-        (0.48 + 0.58 * sLoad + 0.32 * sCrack + 0.44 * sDecel);
-      const crackRoar =
-        tickBiquad(this.crackBp, n2) *
-        (0.08 + 0.92 * combEnv * combEnv) *
-        (0.2 +
-          0.78 * sLoad * (0.45 + 0.55 * rpmNorm) +
-          0.42 * sCrack +
-          0.55 * sDecel * (0.35 + 0.65 * rpmNorm));
-
-      const collector =
-        (cyl1 + cyl2Delayed * cyl2Gain) * 0.82 + rumbleRoar * 0.95 + crackRoar * 0.78;
+      const collector = cyl1 + cyl2Delayed * cyl2Gain;
 
       const combRead = (this.combWrite - pipeDelay + COMB_BUF_LEN) & (COMB_BUF_LEN - 1);
       const combDelayed = combBuf[combRead];
       this.combLp += (combDelayed - this.combLp) * 0.22;
       const fb = clamp(
-        0.11 + 0.06 * rpmNorm + 0.11 * sDecel * (0.4 + 0.6 * rpmNorm),
+        0.11 + 0.06 * rpmNorm + 0.12 * sDecel * (0.4 + 0.6 * rpmNorm),
         0.1,
         0.26,
       );
@@ -493,27 +478,41 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
 
       const pipeOut = collector * 0.84 + this.combLp * (0.24 + 0.22 * sDecel);
 
+      const drive = clamp(
+        (1.35 +
+          1.15 * sLoad +
+          0.85 * rpmNorm * (0.75 * sLoad + 0.55 * sDecel) +
+          0.45 * sCrack) *
+          raspyEdge,
+        1.25,
+        3.3,
+      );
+      const bias = 0.1 + 0.12 * sLoad + 0.14 * sDecel;
+      const sat = (Math.tanh(drive * pipeOut + bias) - Math.tanh(bias)) / Math.tanh(drive);
+
       this.burbleEnv *= this.burbleDecay;
       this.popEnv *= this.popDecay;
 
-      const sputterSig =
-        this.burbleEnv > 0.0005 ? tickBiquad(this.sputterBp, n1) * this.burbleEnv * 1.35 : 0;
-      const popRaw =
-        this.popEnv > 0.0005 ? this.popEnv * (n2 * 0.92 + 0.25 * this.popEnv) : 0;
-      this.popThumpLp += (popRaw - this.popThumpLp) * 0.018;
-      const popSig = tickBiquad(this.popBp, popRaw) * 1.15 + this.popThumpLp * 1.4;
+      const n1 = this.randBipolar();
+      const n2 = this.randBipolar();
+      const rumbleRoar =
+        tickBiquad(this.rumbleBp, n1) *
+        (0.12 + 0.88 * combEnv) *
+        (0.14 + 0.14 * sLoad + 0.1 * sCrack + 0.12 * sDecel);
+      const crackRoar =
+        tickBiquad(this.crackBp, n2) *
+        (0.05 + 0.95 * combEnv * combEnv) *
+        (0.03 +
+          0.1 * sLoad * (0.4 + 0.6 * rpmNorm) +
+          0.08 * sCrack +
+          0.07 * sDecel * (0.4 + 0.6 * rpmNorm));
 
-      const drive = clamp(
-        (1.6 +
-          2.8 * sLoad +
-          3.2 * rpmNorm * (0.75 * sLoad + 0.6 * sDecel) +
-          1.2 * sCrack) *
-          raspyEdge,
-        1.4,
-        8.2,
-      );
-      const bias = 0.12 + 0.14 * sLoad + 0.18 * sDecel;
-      const sat = (Math.tanh(drive * pipeOut + bias) - Math.tanh(bias)) / Math.tanh(drive);
+      const sputterSig =
+        this.burbleEnv > 0.0005 ? tickBiquad(this.sputterBp, n1) * this.burbleEnv * 0.65 : 0;
+      const popRaw =
+        this.popEnv > 0.0005 ? this.popEnv * (n2 * 0.75 + 0.35 * this.popEnv) : 0;
+      this.popThumpLp += (popRaw - this.popThumpLp) * 0.018;
+      const popSig = tickBiquad(this.popBp, popRaw) * 0.65 + this.popThumpLp * 1.35;
 
       let i1 = phase + 0.25;
       if (i1 >= 1) i1 -= 1;
@@ -525,34 +524,35 @@ class VTwinEngineProcessor extends AudioWorkletProcessor {
       const intakeNoise =
         tickBiquad(this.intakeBp, this.randBipolar()) *
         (0.25 + 0.75 * intakePulse) *
-        (0.16 * sLoad * (0.4 + 0.6 * rpmNorm) + 0.26 * sCrack);
+        (0.08 * sLoad * (0.4 + 0.6 * rpmNorm) + 0.14 * sCrack);
 
       this.mechPhase += 3.25 * (sRpm / 60) * invFs;
       if (this.mechPhase >= 1) this.mechPhase -= 1;
-      const mechAmp = 0.014 + 0.036 * rpmNorm * (0.55 + 0.85 * sDecel);
+      const mechAmp = 0.01 + 0.024 * rpmNorm * (0.55 + 0.8 * sDecel);
       const mechWhine =
         (Math.sin(TWO_PI * this.mechPhase) * 0.65 +
           Math.sin(TWO_PI * 2 * this.mechPhase) * 0.25 +
           Math.sin(TWO_PI * 3 * this.mechPhase) * 0.1) *
         mechAmp;
 
-      const preEq = sat + intakeNoise + mechWhine + sputterSig + popSig;
+      const preEq = sat + rumbleRoar + crackRoar + intakeNoise + mechWhine + sputterSig + popSig;
 
       let y = tickBiquad(this.eqHpf, preEq);
       y = tickBiquad(this.eqBoom, y);
       y = tickBiquad(this.eqBark, y);
       y = tickBiquad(this.eqSnarl, y);
       y = tickBiquad(this.eqLpf, y);
+      y = tickBiquad(this.eqAirLpf, y);
 
       const dynGain =
-        (0.36 +
-          0.34 * sLoad +
-          0.28 * sLoad * rpmNorm +
-          0.14 * sCrack +
-          0.34 * sDecel * (0.55 + 0.45 * rpmNorm) +
+        (0.38 +
+          0.3 * sLoad +
+          0.24 * sLoad * rpmNorm +
+          0.12 * sCrack +
+          0.45 * sDecel * (0.55 + 0.45 * rpmNorm) +
           0.08 * rpmNorm) *
         this.sOutputGain;
-      const limited = Math.tanh(y * dynGain * 1.25) * 0.82;
+      const limited = Math.tanh(y * dynGain * 1.05) * 0.8;
       const dcY = limited - this.dcPrevX + 0.996 * this.dcPrevY;
       this.dcPrevX = limited;
       this.dcPrevY = dcY;
