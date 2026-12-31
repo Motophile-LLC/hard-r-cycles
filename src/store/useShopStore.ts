@@ -371,7 +371,9 @@ export const useShopStore = create<ShopStore>()(
             skitInitialTab: drawer === 'SKIT_TV' ? state.skitInitialTab : null,
             cameraFocus:
               drawer === 'APPAREL'
-                ? 'APPAREL'
+                ? rackFilter === 'hats_beanies' || rackFilter === 'hard_r_originals'
+                  ? 'HATS'
+                  : 'APPAREL'
                 : drawer === 'PARTS'
                   ? 'PARTS'
                   : drawer === 'SERVICE_COUNTER'
@@ -482,9 +484,9 @@ export const useShopStore = create<ShopStore>()(
           activeDialogue: dialogue,
           cameraFocus: dialogue
             ? dialogue.staffId === 'v'
-              ? 'APPAREL'
+              ? 'STAFF_V'
               : dialogue.staffId === 'scooter'
-                ? 'PARTS'
+                ? 'STAFF_SCOOTER'
                 : 'SERVICE'
             : 'OVERVIEW',
           cameraYawOffset: 0,

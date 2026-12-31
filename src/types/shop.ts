@@ -88,8 +88,11 @@ export type ShopViewMode = 'FLOOR' | 'GAME_BAY' | 'STUNT_LOT';
 export type CameraFocusZone =
   | 'OVERVIEW'
   | 'APPAREL'
+  | 'HATS'
   | 'PARTS'
   | 'SERVICE'
+  | 'STAFF_SCOOTER'
+  | 'STAFF_V'
   | 'BAYS'
   | 'STUNT_LOT'
   | 'ATLAS'

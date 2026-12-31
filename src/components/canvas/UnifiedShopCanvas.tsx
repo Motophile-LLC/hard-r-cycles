@@ -19,6 +19,12 @@ export function UnifiedShopCanvas() {
   const isTouch = useCoarsePointer();
   const viewMode = useShopStore((s) => s.viewMode);
   const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pointerOriginRef = useRef<{
+    id: number;
+    x: number;
+    y: number;
+    dragging: boolean;
+  } | null>(null);
   const lastPinchDistRef = useRef<number | null>(null);
   const lastDragXRef = useRef(0);
 
@@ -41,9 +47,16 @@ export function UnifiedShopCanvas() {
         if (target?.closest('button, a, input')) return;
         activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (activePointersRef.current.size === 1) {
+          pointerOriginRef.current = {
+            id: e.pointerId,
+            x: e.clientX,
+            y: e.clientY,
+            dragging: false,
+          };
           lastDragXRef.current = e.clientX;
           lastPinchDistRef.current = null;
         } else if (activePointersRef.current.size === 2) {
+          pointerOriginRef.current = null;
           lastPinchDistRef.current = getPinchDistance();
         }
       }}
@@ -67,6 +80,16 @@ export function UnifiedShopCanvas() {
         }
 
         if (activePointersRef.current.size === 1) {
+          const origin = pointerOriginRef.current;
+          if (!origin || origin.id !== e.pointerId) return;
+          if (!origin.dragging) {
+            if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) {
+              return;
+            }
+            origin.dragging = true;
+            lastDragXRef.current = e.clientX;
+            return;
+          }
           const dx = e.clientX - lastDragXRef.current;
           if (Math.abs(dx) >= 2) {
             useShopStore.getState().nudgeCameraYaw(-dx * 0.0042);
@@ -76,16 +99,28 @@ export function UnifiedShopCanvas() {
       }}
       onPointerUp={(e) => {
         activePointersRef.current.delete(e.pointerId);
+        if (pointerOriginRef.current?.id === e.pointerId) {
+          pointerOriginRef.current = null;
+        }
         if (activePointersRef.current.size < 2) {
           lastPinchDistRef.current = null;
         }
         if (activePointersRef.current.size === 1) {
-          const remaining = [...activePointersRef.current.values()][0];
+          const [remainingId, remaining] = [...activePointersRef.current.entries()][0];
+          pointerOriginRef.current = {
+            id: remainingId,
+            x: remaining.x,
+            y: remaining.y,
+            dragging: false,
+          };
           lastDragXRef.current = remaining.x;
         }
       }}
       onPointerCancel={(e) => {
         activePointersRef.current.delete(e.pointerId);
+        if (pointerOriginRef.current?.id === e.pointerId) {
+          pointerOriginRef.current = null;
+        }
         lastPinchDistRef.current = null;
       }}
       onWheel={(e) => {

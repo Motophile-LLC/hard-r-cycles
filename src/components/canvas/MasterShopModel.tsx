@@ -14,7 +14,7 @@ import {
 import { getStaffGreeting } from '@/data/staffDialogue';
 import { resolveCustomerMemoryState } from '@/features/npc-memory/resolver';
 import { useShopStore } from '@/store/useShopStore';
-import type { BayActivityState, StaffId } from '@/types/shop';
+import type { BayActivityState, CameraFocusZone, StaffId } from '@/types/shop';
 import { CharacterModel3D } from './CharacterModel3D';
 import { MotorcycleModel3D } from './MotorcycleModel3D';
 import { SafeHtml as Html } from './SafeHtml';
@@ -59,6 +59,7 @@ interface ZoneMeta {
 }
 
 const ZONE_PRIORITY: Array<{ match: string; meta: Omit<ZoneMeta, 'targetName'> }> = [
+  { match: 'trellis_arcade_flat_rate_panic', meta: { zone: 'arcade_flat_rate_panic', label: 'Flat Rate Panic • Play' } },
   { match: 'arcade_flat_rate_panic', meta: { zone: 'arcade_flat_rate_panic', label: 'Flat Rate Panic • Play' } },
   { match: 'arch_rollup_bay_door', meta: { zone: 'portal_stunt_lot', label: 'Out Back • Stunt Lot' } },
   { match: 'rollup_', meta: { zone: 'portal_stunt_lot', label: 'Out Back • Stunt Lot' } },
@@ -66,6 +67,14 @@ const ZONE_PRIORITY: Array<{ match: string; meta: Omit<ZoneMeta, 'targetName'> }
   { match: 'bay_02_lift', meta: { zone: 'bay_02', label: 'Bay 2 • Play' } },
   { match: 'bay_03_lift', meta: { zone: 'bay_03', label: 'Bay 3 • Play' } },
   { match: 'bay_breaker_panel', meta: { zone: 'breaker_panel', label: '200A Breaker Panel' } },
+  { match: 'trellis_bay_tool_cabinet_1', meta: { zone: 'zone_service_bays', label: 'Service Bays' } },
+  { match: 'trellis_bay_tool_cabinet_2', meta: { zone: 'zone_service_bays', label: 'Service Bays' } },
+  { match: 'trellis_bay_air_hose_reel', meta: { zone: 'zone_service_bays', label: 'Service Bays' } },
+  { match: 'trellis_parts_chrome_shelves', meta: { zone: 'zone_parts', label: 'Parts & Oil Counter' } },
+  { match: 'trellis_parts_oil_drum_stack', meta: { zone: 'zone_parts', label: 'Parts & Oil Counter' } },
+  { match: 'trellis_parts_tool_chest', meta: { zone: 'zone_parts', label: 'Parts & Oil Counter' } },
+  { match: 'trellis_counter_ai_diagnostic_terminal', meta: { zone: 'counter_service', label: 'Service Counter & Diagnostics' } },
+  { match: 'trellis_counter_vintage_register', meta: { zone: 'counter_service', label: 'Service Counter & Diagnostics' } },
   { match: 'apparel_rack_humor', meta: { zone: 'apparel_humor', label: 'Hard R Apparel & Humor' } },
   { match: 'apparel_rack_definition', meta: { zone: 'apparel_definition', label: 'Hard R Apparel & Merch' } },
   { match: 'apparel_hat_pegboard', meta: { zone: 'apparel_hats', label: 'Hats & Beanies Wall' } },
@@ -79,6 +88,38 @@ const ZONE_PRIORITY: Array<{ match: string; meta: Omit<ZoneMeta, 'targetName'> }
   { match: 'counter_service', meta: { zone: 'counter_service', label: 'Service Counter & Diagnostics' } },
   { match: 'zone_service_bays', meta: { zone: 'zone_service_bays', label: 'Service Bays' } },
   { match: 'walls_oneway_cutaway', meta: { zone: 'oneway_wall', label: '' } },
+];
+
+const INVISIBLE_HITBOX_SPECS: Array<{
+  zone: InteractiveZoneId;
+  label: string;
+  pos: [number, number, number];
+  size: [number, number, number];
+}> = [
+  {
+    zone: 'staff_dick',
+    label: 'Talk to Dick',
+    pos: [-0.5, 0.96, -4.05],
+    size: [0.92, 1.96, 0.68],
+  },
+  {
+    zone: 'staff_scooter',
+    label: 'Talk to Scooter',
+    pos: [-1.7, 0.92, 0.65],
+    size: [0.92, 1.88, 0.72],
+  },
+  {
+    zone: 'staff_v',
+    label: 'Talk to V',
+    pos: [-4.65, 0.9, -0.55],
+    size: [0.92, 1.84, 0.72],
+  },
+  {
+    zone: 'apparel_table',
+    label: 'Hard R Originals & Stickers',
+    pos: [-6.15, 0.52, -5.05],
+    size: [1.85, 1.04, 0.85],
+  },
 ];
 
 const EMISSIVE_MATS = new Set([
@@ -468,7 +509,7 @@ export function MasterShopModel() {
     };
   }, [overheadBarks]);
 
-  const handleStaffChat = (staffId: StaffId, focusZone: 'SERVICE' | 'PARTS' | 'APPAREL') => {
+  const handleStaffChat = (staffId: StaffId, focusZone: CameraFocusZone) => {
     const store = useShopStore.getState();
     const memState = resolveCustomerMemoryState(
       store.customerMemory,
@@ -492,11 +533,11 @@ export function MasterShopModel() {
         break;
       case 'apparel_hats':
         store.setOpenDrawer('APPAREL', 'hats_beanies');
-        store.setCameraFocus('APPAREL');
+        store.setCameraFocus('HATS');
         break;
       case 'apparel_table':
         store.setOpenDrawer('APPAREL', 'hard_r_originals');
-        store.setCameraFocus('APPAREL');
+        store.setCameraFocus('HATS');
         break;
       case 'zone_apparel':
         store.setOpenDrawer('APPAREL', 'ALL');
@@ -533,10 +574,10 @@ export function MasterShopModel() {
         handleStaffChat('dick', 'SERVICE');
         break;
       case 'staff_scooter':
-        handleStaffChat('scooter', 'PARTS');
+        handleStaffChat('scooter', 'STAFF_SCOOTER');
         break;
       case 'staff_v':
-        handleStaffChat('v', 'APPAREL');
+        handleStaffChat('v', 'STAFF_V');
         break;
       case 'floor':
       default:
@@ -574,6 +615,7 @@ export function MasterShopModel() {
   };
 
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 6) return;
     const zone = (e.object.userData.interactiveZone as InteractiveZoneId | undefined) ?? 'floor';
     e.stopPropagation();
     handleZoneClick(zone);
@@ -587,6 +629,44 @@ export function MasterShopModel() {
         onPointerOut={handlePointerOut}
         onClick={handleClick}
       />
+
+      {/* Generous invisible hitboxes for slender character meshes & sticker table */}
+      {INVISIBLE_HITBOX_SPECS.map((spec) => (
+        <mesh
+          key={`hitbox-${spec.zone}`}
+          position={spec.pos}
+          onClick={(e) => {
+            if (e.delta > 6) return;
+            e.stopPropagation();
+            handleZoneClick(spec.zone);
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = 'pointer';
+            setHovered({
+              zone: spec.zone,
+              label: spec.label,
+              anchorPos: [spec.pos[0], spec.pos[1] + spec.size[1] / 2 + 0.25, spec.pos[2]],
+            });
+          }}
+          onPointerMove={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = 'pointer';
+            setHovered({
+              zone: spec.zone,
+              label: spec.label,
+              anchorPos: [spec.pos[0], spec.pos[1] + spec.size[1] / 2 + 0.25, spec.pos[2]],
+            });
+          }}
+          onPointerOut={() => {
+            setHovered((prev) => (prev?.zone === spec.zone ? null : prev));
+            document.body.style.cursor = 'auto';
+          }}
+        >
+          <boxGeometry args={spec.size} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ))}
 
       {/* Hover Tooltip Pill */}
       {hovered ? (
@@ -609,7 +689,7 @@ export function MasterShopModel() {
                 e.stopPropagation();
                 handleStaffChat(
                   staffId,
-                  staffId === 'dick' ? 'SERVICE' : staffId === 'scooter' ? 'PARTS' : 'APPAREL',
+                  staffId === 'dick' ? 'SERVICE' : staffId === 'scooter' ? 'STAFF_SCOOTER' : 'STAFF_V',
                 );
               }}
               className="max-w-[190px] cursor-pointer rounded-xl border-2 border-black bg-amber-50 px-2.5 py-1 text-center text-[11px] font-black leading-tight text-black shadow-[3px_3px_0px_#000]"
@@ -638,20 +718,39 @@ export function MasterShopModel() {
       {BAY_LIFT_BIKE_CONFIGS.map((cfg, idx) => {
         const bay = liveBays[idx];
         const bikeId = bay?.bikeSprite ?? cfg.fallbackBike;
+        const bayZone: InteractiveZoneId =
+          cfg.bayIndex === 1 ? 'bay_01' : cfg.bayIndex === 2 ? 'bay_02' : 'bay_03';
+        const bayLabel = `Bay ${cfg.bayIndex} • Play`;
         return (
           <group key={`lift-bike-slot-${cfg.bayIndex}`}>
             <LiftLoadingRamp3D position={cfg.rampPos} deckHeight={cfg.deckHeight} />
             <group
               position={cfg.pos}
               onClick={(e) => {
+                if (e.delta > 6) return;
                 e.stopPropagation();
                 useShopStore.getState().enterGameBay(cfg.bayIndex);
               }}
               onPointerOver={(e) => {
                 e.stopPropagation();
                 document.body.style.cursor = 'pointer';
+                setHovered({
+                  zone: bayZone,
+                  label: bayLabel,
+                  anchorPos: [cfg.pos[0], cfg.pos[1] + 1.55, cfg.pos[2]],
+                });
+              }}
+              onPointerMove={(e) => {
+                e.stopPropagation();
+                document.body.style.cursor = 'pointer';
+                setHovered({
+                  zone: bayZone,
+                  label: bayLabel,
+                  anchorPos: [cfg.pos[0], cfg.pos[1] + 1.55, cfg.pos[2]],
+                });
               }}
               onPointerOut={() => {
+                setHovered((prev) => (prev?.zone === bayZone ? null : prev));
                 document.body.style.cursor = 'auto';
               }}
             >
@@ -696,20 +795,54 @@ export function MasterShopModel() {
       {liveBays.map((bay, idx) => {
         const techCharId = BAY_TECH_CHARACTERS[idx % BAY_TECH_CHARACTERS.length];
         const techGlbReady = CHARACTER_MODELS[techCharId].glbReady;
+        const bayZone: InteractiveZoneId =
+          bay.bayIndex === 1 ? 'bay_01' : bay.bayIndex === 2 ? 'bay_02' : 'bay_03';
+        const bayLabel = `Bay ${bay.bayIndex} • Play`;
+        const techPos = BAY_TECH_POSITIONS[idx] ?? BAY_TECH_POSITIONS[0];
         return (
           <group key={`bay-slot-${bay.bayIndex}`}>
             {techGlbReady ? (
-              <CharacterModel3D
-                characterId={techCharId}
-                pose={
-                  bay.isRealPlayer
-                    ? mapBayActivityToPose(bay.activity)
-                    : BAY_TECH_STATIC_POSES[idx % BAY_TECH_STATIC_POSES.length]
-                }
-                staticPose={!bay.isRealPlayer}
-                position={BAY_TECH_POSITIONS[idx] ?? BAY_TECH_POSITIONS[0]}
-                rotation={BAY_TECH_ROTATIONS[idx] ?? BAY_TECH_ROTATIONS[0]}
-              />
+              <group
+                onClick={(e) => {
+                  if (e.delta > 6) return;
+                  e.stopPropagation();
+                  useShopStore.getState().enterGameBay(bay.bayIndex);
+                }}
+                onPointerOver={(e) => {
+                  e.stopPropagation();
+                  document.body.style.cursor = 'pointer';
+                  setHovered({
+                    zone: bayZone,
+                    label: bayLabel,
+                    anchorPos: [techPos[0], 2.05, techPos[2]],
+                  });
+                }}
+                onPointerMove={(e) => {
+                  e.stopPropagation();
+                  document.body.style.cursor = 'pointer';
+                  setHovered({
+                    zone: bayZone,
+                    label: bayLabel,
+                    anchorPos: [techPos[0], 2.05, techPos[2]],
+                  });
+                }}
+                onPointerOut={() => {
+                  setHovered((prev) => (prev?.zone === bayZone ? null : prev));
+                  document.body.style.cursor = 'auto';
+                }}
+              >
+                <CharacterModel3D
+                  characterId={techCharId}
+                  pose={
+                    bay.isRealPlayer
+                      ? mapBayActivityToPose(bay.activity)
+                      : BAY_TECH_STATIC_POSES[idx % BAY_TECH_STATIC_POSES.length]
+                  }
+                  staticPose={!bay.isRealPlayer}
+                  position={techPos}
+                  rotation={BAY_TECH_ROTATIONS[idx] ?? BAY_TECH_ROTATIONS[0]}
+                />
+              </group>
             ) : null}
 
             <Html
