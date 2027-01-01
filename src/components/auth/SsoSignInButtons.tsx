@@ -1,6 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import {
+  ensureGoogleIdentityReady,
+  renderGoogleSignInButton,
+  setPendingGoogleNextPath,
+  subscribeGoogleSignInState,
+} from '@/lib/googleIdentity';
 import { getSupabaseBrowserAuthClient } from '@/lib/supabaseClient';
 
 interface SsoSignInButtonsProps {
@@ -8,12 +15,92 @@ interface SsoSignInButtonsProps {
   compact?: boolean;
 }
 
+type GisStatus = 'loading' | 'ready' | 'fallback';
+
 export function SsoSignInButtons({
   nextPath = '/',
   compact = false,
 }: SsoSignInButtonsProps) {
+  const router = useRouter();
   const [busyProvider, setBusyProvider] = useState<'google' | 'apple' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [gisStatus, setGisStatus] = useState<GisStatus>('loading');
+
+  const googleWrapperRef = useRef<HTMLDivElement | null>(null);
+  const googleButtonRef = useRef<HTMLDivElement | null>(null);
+  const lastRenderedWidthRef = useRef<number>(0);
+
+  const safeNext =
+    nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const unsubscribe = subscribeGoogleSignInState((state) => {
+      if (cancelled) return;
+      setBusyProvider((prev) => {
+        if (state.busy) return 'google';
+        return prev === 'google' ? null : prev;
+      });
+      if (state.error) {
+        setErrorMsg(state.error);
+      } else if (state.busy) {
+        setErrorMsg(null);
+      }
+      if (
+        state.completedNextPath &&
+        state.completedNextPath !== window.location.pathname
+      ) {
+        router.replace(state.completedNextPath);
+      }
+    });
+
+    ensureGoogleIdentityReady()
+      .then(() => {
+        if (!cancelled) {
+          setGisStatus('ready');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setGisStatus('fallback');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (gisStatus !== 'ready') return;
+    const wrapper = googleWrapperRef.current;
+    const buttonHost = googleButtonRef.current;
+    if (!wrapper || !buttonHost) return;
+
+    const renderForCurrentWidth = (force: boolean) => {
+      const availableWidth = wrapper.clientWidth - 16;
+      const clamped = Math.max(200, Math.min(400, Math.floor(availableWidth || 280)));
+      if (!force && Math.abs(clamped - lastRenderedWidthRef.current) < 12) {
+        return;
+      }
+      lastRenderedWidthRef.current = clamped;
+      renderGoogleSignInButton(buttonHost, clamped);
+    };
+
+    renderForCurrentWidth(true);
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      renderForCurrentWidth(false);
+    });
+    observer.observe(wrapper);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [gisStatus]);
 
   const handleOAuth = async (provider: 'google' | 'apple') => {
     setErrorMsg(null);
@@ -26,8 +113,6 @@ export function SsoSignInButtons({
     setBusyProvider(provider);
     try {
       const origin = window.location.origin;
-      const safeNext =
-        nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/';
       const { error } = await client.auth.signInWithOAuth({
         provider,
         options: {
@@ -51,22 +136,50 @@ export function SsoSignInButtons({
   return (
     <div className="space-y-2.5">
       <div className={compact ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2.5'}>
-        <button
-          type="button"
-          disabled={busyProvider !== null}
-          onClick={() => handleOAuth('google')}
-          className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-3 border-black bg-white px-4 py-2.5 text-sm font-black uppercase text-black shadow-[4px_4px_0px_#000] transition-transform hover:-translate-y-0.5 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="#EA4335"
-              d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-1.8H12z"
+        {gisStatus === 'fallback' ? (
+          <button
+            type="button"
+            disabled={busyProvider !== null}
+            onClick={() => handleOAuth('google')}
+            className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-3 border-black bg-white px-4 py-2.5 text-sm font-black uppercase text-black shadow-[4px_4px_0px_#000] transition-transform hover:-translate-y-0.5 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#EA4335"
+                d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.9 0 3.1.8 3.8 1.5l2.6-2.5C16.7 3.1 14.6 2 12 2 6.5 2 2 6.5 2 12s4.5 10 10 10c5.8 0 9.6-4.1 9.6-9.8 0-.7-.1-1.2-.2-1.8H12z"
+              />
+            </svg>
+            <span>
+              {busyProvider === 'google' ? 'Connecting Google...' : 'Continue with Google'}
+            </span>
+          </button>
+        ) : (
+          <div
+            ref={googleWrapperRef}
+            onPointerDown={() => setPendingGoogleNextPath(safeNext)}
+            onFocus={() => setPendingGoogleNextPath(safeNext)}
+            className="relative flex min-h-12 w-full items-center justify-center overflow-hidden rounded-2xl border-3 border-black bg-white px-2 py-1 shadow-[4px_4px_0px_#000]"
+          >
+            <div
+              ref={googleButtonRef}
+              className={
+                gisStatus === 'ready' && busyProvider !== 'google'
+                  ? 'flex w-full items-center justify-center'
+                  : 'hidden'
+              }
             />
-          </svg>
-          <span>
-            {busyProvider === 'google' ? 'Connecting Google...' : 'Continue with Google'}
-          </span>
-        </button>
+            {gisStatus === 'loading' ? (
+              <span className="text-xs font-black uppercase text-zinc-600">
+                Loading Google...
+              </span>
+            ) : null}
+            {busyProvider === 'google' ? (
+              <span className="text-xs font-black uppercase text-black">
+                Signing in with Google...
+              </span>
+            ) : null}
+          </div>
+        )}
 
         <button
           type="button"
