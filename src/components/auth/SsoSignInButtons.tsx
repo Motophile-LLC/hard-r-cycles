@@ -3,6 +3,12 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import {
+  canUseAppleIdentity,
+  ensureAppleIdentityReady,
+  isAppleIdentityReady,
+  signInWithApplePopup,
+} from '@/lib/appleIdentity';
+import {
   ensureGoogleIdentityReady,
   renderGoogleSignInButton,
   setPendingGoogleNextPath,
@@ -74,6 +80,13 @@ export function SsoSignInButtons({
   }, [router]);
 
   useEffect(() => {
+    if (!canUseAppleIdentity()) return;
+    void ensureAppleIdentityReady().catch(() => {
+      // Fallback to Supabase OAuth redirect if Apple JS fails to load
+    });
+  }, []);
+
+  useEffect(() => {
     if (gisStatus !== 'ready') return;
     const wrapper = googleWrapperRef.current;
     const buttonHost = googleButtonRef.current;
@@ -133,6 +146,31 @@ export function SsoSignInButtons({
     }
   };
 
+  const handleAppleClick = async () => {
+    if (!isAppleIdentityReady()) {
+      void handleOAuth('apple');
+      return;
+    }
+
+    setErrorMsg(null);
+    setBusyProvider('apple');
+    const result = await signInWithApplePopup();
+    setBusyProvider(null);
+
+    if (!result.ok) {
+      if (!result.cancelled) {
+        setErrorMsg(
+          result.error || 'Unable to complete Apple sign-in. Please try again.',
+        );
+      }
+      return;
+    }
+
+    if (safeNext !== window.location.pathname) {
+      router.replace(safeNext);
+    }
+  };
+
   return (
     <div className="space-y-2.5">
       <div className={compact ? 'grid gap-2 sm:grid-cols-2' : 'space-y-2.5'}>
@@ -184,7 +222,7 @@ export function SsoSignInButtons({
         <button
           type="button"
           disabled={busyProvider !== null}
-          onClick={() => handleOAuth('apple')}
+          onClick={() => void handleAppleClick()}
           className="flex min-h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-2xl border-3 border-black bg-zinc-900 px-4 py-2.5 text-sm font-black uppercase text-white shadow-[4px_4px_0px_#000] transition-transform hover:-translate-y-0.5 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <svg className="h-5 w-5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
